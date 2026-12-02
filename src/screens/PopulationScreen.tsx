@@ -4,7 +4,7 @@ registerGovernanceTranslations();
 // Population v3 — 人口判断 + 阶层风险 + 派系优先级
 import { useGameStore } from '../store/gameStore';
 import { provincesOf } from '../engine/init';
-import { Panel, Stat, Bar, Btn, Tag, Divider } from '../components/ui';
+import { Panel, Stat, Bar, Btn, Tag, Divider, sideRule } from '../components/ui';
 
 const CLASS_LABEL: Record<string, string> = { peasants: '农民', workers: '工人', merchants: '商人', soldiers: '士兵', scholars: '学者', nobles: '贵族', clergy: '神职' };
 const FACTION_LABEL: Record<string, string> = { nobles: '贵族', merchants: '商人', military: '军方', commoners: '民众', clergy: '神职' };
@@ -64,7 +64,7 @@ export default function PopulationScreen() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 8 }}>
           {classes.map(([k, v]) => {
             const sat = v.sat; const t = tone(sat);
-            return <div key={k} className="ia-card" style={{ padding: 10, borderLeft: t === 'danger' ? '3px solid var(--war)' : t === 'warn' ? '3px solid var(--warn)' : undefined }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}><strong style={{ fontSize: 13 }}>{CLASS_LABEL[k] ?? k}</strong><Tag text={`${v.count}人`} tone="info" /></div><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><div style={{ flex: 1 }}><Bar value={sat} kind="high" label={`${CLASS_LABEL[k] ?? k}满意度`} /></div><strong style={{ fontSize: 13, width: 32, textAlign: 'right', color: `var(--${t === 'danger' ? 'war' : t === 'warn' ? 'warn' : 'good'})` }}>{Math.round(sat)}</strong></div>{sat < 45 && <div style={{ marginTop: 6, fontSize: 10, color: 'var(--warn)' }}>需关注：满意度偏低</div>}</div>;
+            return <div key={k} className="ia-card" style={{ padding: 10, borderLeft: t === 'danger' ? sideRule('var(--war)') : t === 'warn' ? sideRule('var(--warn)') : undefined }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}><strong style={{ fontSize: 13 }}>{CLASS_LABEL[k] ?? k}</strong><Tag text={`${v.count}人`} tone="info" /></div><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><div style={{ flex: 1 }}><Bar value={sat} kind="high" label={`${CLASS_LABEL[k] ?? k}满意度`} /></div><strong style={{ fontSize: 13, width: 32, textAlign: 'right', color: `var(--${t === 'danger' ? 'war' : t === 'warn' ? 'warn' : 'good'})` }}>{Math.round(sat)}</strong></div>{sat < 45 && <div style={{ marginTop: 6, fontSize: 10, color: 'var(--warn)' }}>需关注：满意度偏低</div>}</div>;
           })}
         </div>
       </Panel>
@@ -74,7 +74,7 @@ export default function PopulationScreen() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 10 }}>
           {player.factions.map((f) => {
             const sat = f.satisfaction; const t = tone(sat); const color = FACTION_COLOR[f.id] ?? 'var(--border-bright)';
-            return <div key={f.id} className="ia-card" style={{ padding: 12, position: 'relative', overflow: 'hidden', border: sat < 35 ? '1px solid var(--warn)' : undefined }}><div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: color }} /><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}><div><strong style={{ fontSize: 14 }}>{FACTION_LABEL[f.id] ?? f.id}</strong><Tag text={`权力 ${f.power}`} tone="info" /></div><Btn label="安抚 30金" variant="ghost" onClick={() => appeaseFaction(f.id)} disabled={player.resources.gold < 30} /></div><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 11, color: 'var(--text-mute)', minWidth: 36 }}>满意</span><div style={{ flex: 1 }}><Bar value={sat} kind="high" label={`${FACTION_LABEL[f.id] ?? f.id}满意度`} /></div><strong style={{ fontSize: 14, width: 32, textAlign: 'right', color: `var(--${t === 'danger' ? 'war' : t === 'warn' ? 'warn' : 'good'})` }}>{Math.round(sat)}</strong></div>{sat < 30 && <div className="danger" style={{ fontSize: 11, marginTop: 6 }}>⚠ 派系强烈不满</div>}{f.power > 60 && sat < 45 && <div style={{ fontSize: 11, marginTop: 4, color: 'var(--warn)' }}>高权力低满意，政治风险偏高</div>}</div>;
+            return <div key={f.id} className="ia-card" style={{ padding: 12, position: 'relative', overflow: 'hidden', border: sat < 35 ? '1px solid var(--warn)' : undefined }}><div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: color, opacity: 'var(--side-rule-strength)' }} /><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}><div><strong style={{ fontSize: 14 }}>{FACTION_LABEL[f.id] ?? f.id}</strong><Tag text={`权力 ${f.power}`} tone="info" /></div><Btn label="安抚 30金" variant="ghost" onClick={() => appeaseFaction(f.id)} disabled={player.resources.gold < 30} /></div><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 11, color: 'var(--text-mute)', minWidth: 36 }}>满意</span><div style={{ flex: 1 }}><Bar value={sat} kind="high" label={`${FACTION_LABEL[f.id] ?? f.id}满意度`} /></div><strong style={{ fontSize: 14, width: 32, textAlign: 'right', color: `var(--${t === 'danger' ? 'war' : t === 'warn' ? 'warn' : 'good'})` }}>{Math.round(sat)}</strong></div>{sat < 30 && <div className="danger" style={{ fontSize: 11, marginTop: 6 }}>⚠ 派系强烈不满</div>}{f.power > 60 && sat < 45 && <div style={{ fontSize: 11, marginTop: 4, color: 'var(--warn)' }}>高权力低满意，政治风险偏高</div>}</div>;
           })}
         </div>
       </Panel>
@@ -83,5 +83,5 @@ export default function PopulationScreen() {
 }
 
 function Guide({ title, body, tone }: { title: string; body: string; tone: 'danger' | 'warn' | 'good' | 'info' }) {
-  return <div className="ia-card" style={{ padding: 10, borderLeft: `3px solid var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})` }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{title}</strong><Tag text={tone === 'danger' ? '紧急' : tone === 'warn' ? '注意' : tone === 'good' ? '良好' : '建议'} tone={tone} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{body}</div></div>;
+  return <div className="ia-card" style={{ padding: 10, borderLeft: sideRule(`var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})`) }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{title}</strong><Tag text={tone === 'danger' ? '紧急' : tone === 'warn' ? '注意' : tone === 'good' ? '良好' : '建议'} tone={tone} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{body}</div></div>;
 }

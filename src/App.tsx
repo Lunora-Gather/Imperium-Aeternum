@@ -5,6 +5,8 @@ import { Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } f
 import { watchCampaignExit, useGameStore } from './store/gameStore';
 import { useSharedWorldSessionStore } from './store/sharedWorldSessionStore';
 import { playSfx, useSfxMute } from './utils/audio';
+import { preferredScrollBehavior } from './utils/motion';
+import { useDialogFocus } from './components/useDialogFocus';
 import { BUILD_MARK } from './buildInfo';
 import { lazyScreen, ScreenFallback } from './components/lazyScreen';
 import { getOnboardingStep, nextOnboardingIndex, onboardingProgress, prevOnboardingIndex } from './gameplay/onboarding';
@@ -40,19 +42,22 @@ import { useI18n } from './i18n';
 
 type Tab = NavigationTab;
 const ScenarioSelect = lazyScreen(() => import('./screens/ScenarioSelect'));
-const WorldMap = lazyScreen(() => import('./screens/WorldMap'));
-const Dashboard = lazyScreen(() => import('./screens/Dashboard'));
-const ProvinceScreen = lazyScreen(() => import('./screens/ProvinceScreen'));
-const EconomyScreen = lazyScreen(() => import('./screens/EconomyScreen'));
-const PopulationScreen = lazyScreen(() => import('./screens/PopulationScreen'));
-const PoliticsScreen = lazyScreen(() => import('./screens/PoliticsScreen'));
-const MilitaryScreen = lazyScreen(() => import('./screens/MilitaryScreen'));
-const DiplomacyScreen = lazyScreen(() => import('./screens/DiplomacyScreen'));
-const TechnologyScreen = lazyScreen(() => import('./screens/TechnologyScreen'));
-const StatsScreen = lazyScreen(() => import('./screens/StatsScreen'));
 const TurnReportScreen = lazyScreen(() => import('./screens/TurnReportScreen'));
 const ChronicleScreen = lazyScreen(() => import('./screens/ChronicleScreen'));
-const SaveLoadScreen = lazyScreen(() => import('./screens/SaveLoadScreen'));
+const tabScreens = {
+  dashboard: lazyScreen(() => import('./screens/Dashboard')),
+  map: lazyScreen(() => import('./screens/WorldMap')),
+  province: lazyScreen(() => import('./screens/ProvinceScreen')),
+  economy: lazyScreen(() => import('./screens/EconomyScreen')),
+  population: lazyScreen(() => import('./screens/PopulationScreen')),
+  politics: lazyScreen(() => import('./screens/PoliticsScreen')),
+  military: lazyScreen(() => import('./screens/MilitaryScreen')),
+  diplomacy: lazyScreen(() => import('./screens/DiplomacyScreen')),
+  tech: lazyScreen(() => import('./screens/TechnologyScreen')),
+  stats: lazyScreen(() => import('./screens/StatsScreen')),
+  chronicle: ChronicleScreen,
+  save: lazyScreen(() => import('./screens/SaveLoadScreen')),
+};
 const EventModal = lazyScreen(() => import('./screens/EventModal'));
 const NoviceJourneyPanel = lazyScreen(() => import('./components/NoviceJourneyPanel'));
 const NoviceJourneyCompletion = lazyScreen(() => import('./components/NoviceJourneyCompletion'));
@@ -126,6 +131,9 @@ export default function App() {
   const totalPop = provs.reduce((s, p) => s + p.population, 0);
   const atWar = state.wars.some((w) => w.attackerId === pid || w.defenderId === pid);
   const archived = !!sessionId && !!player?.defeated;
+  const helpOpen = showHelp && scene === 'playing' && !!player && !archived;
+  const closeHelp = () => setShowHelp(false);
+  const helpRef = useDialogFocus<HTMLDivElement>(closeHelp, helpOpen);
   const campaignEnded = !sessionId && !!state.victory.type;
   const pendingCount = campaignEnded ? 0 : state.pendingEvents.filter((p) => p.nationId === pid).length;
   const netIncome = state.lastReport
@@ -264,15 +272,7 @@ export default function App() {
   };
 
   const onKey = useCallback((e: KeyboardEvent) => {
-    if (scene !== 'playing' || archived) return;
-    if (showHelp) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setShowHelp(false);
-      }
-      return;
-    }
-    if (ignoreGameShortcut(e)) return;
+    if (scene !== 'playing' || archived || ignoreGameShortcut(e)) return;
 
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -297,7 +297,7 @@ export default function App() {
       e.preventDefault();
       goToTab(hit.id);
     }
-  }, [scene, archived, showHelp, pendingCount, campaignEnded, nextTurn, goToTab, goBackPage]);
+  }, [scene, archived, pendingCount, campaignEnded, nextTurn, goToTab, goBackPage]);
 
   useEffect(() => {
     window.addEventListener('keydown', onKey);
@@ -318,7 +318,7 @@ export default function App() {
         containerWidth: nav.clientWidth,
         maxScrollLeft: nav.scrollWidth - nav.clientWidth,
       }),
-      behavior: 'smooth',
+      behavior: preferredScrollBehavior(),
     });
   }, [tab]);
 
@@ -331,6 +331,7 @@ export default function App() {
     );
   }
 
+  const CurrentScreen = tab === 'report' ? null : tabScreens[tab];
   const archiveTab = tab === 'chronicle' ? 'chronicle' : 'report';
   if (archived) return <main className="ia-content-shell ia-screen-stack">
     <header className="ia-ruler-card"><h1 className="ia-ruler-title">{t(player.name)}</h1><p>{t('国家已覆亡')}</p>
@@ -432,7 +433,7 @@ export default function App() {
               <span className="ia-nav-label ia-up">{t(g.group)}</span>
               <div className="ia-tab-cluster">
                 {g.tabs.map((tabInfo) => (
-                  <button key={tabInfo.id} data-navigation-tab={tabInfo.id} onClick={() => goToTab(tabInfo.id)} title={t('快捷键 {{key}}', { key: tabInfo.key })} className={`ia-tab-btn ${tab === tabInfo.id ? 'is-active' : ''} ${noviceStep?.tab === tabInfo.id && noviceJourney.status === 'active' ? 'is-tutorial-target' : ''}`}>
+                  <button key={tabInfo.id} data-navigation-tab={tabInfo.id} aria-current={tab === tabInfo.id ? 'page' : undefined} onClick={() => goToTab(tabInfo.id)} title={t('快捷键 {{key}}', { key: tabInfo.key })} className={`ia-tab-btn ${tab === tabInfo.id ? 'is-active' : ''} ${noviceStep?.tab === tabInfo.id && noviceJourney.status === 'active' ? 'is-tutorial-target' : ''}`}>
                     <span className="ia-tab-icon">{tabInfo.icon}</span>
                     <span>{t(tabInfo.label)}</span>
                     <kbd>{tabInfo.key}</kbd>
@@ -464,19 +465,7 @@ export default function App() {
       <main className="ia-content-shell ia-fade">
         <ErrorBoundary onReset={() => goToTab('dashboard', false)} onReload={() => window.location.reload()}>
           <Suspense fallback={<ScreenFallback />}>
-            {tab === 'dashboard' && <Dashboard />}
-            {tab === 'map' && <WorldMap />}
-            {tab === 'province' && <ProvinceScreen />}
-            {tab === 'economy' && <EconomyScreen />}
-            {tab === 'population' && <PopulationScreen />}
-            {tab === 'politics' && <PoliticsScreen />}
-            {tab === 'military' && <MilitaryScreen />}
-            {tab === 'diplomacy' && <DiplomacyScreen />}
-            {tab === 'tech' && <TechnologyScreen />}
-            {tab === 'stats' && <StatsScreen />}
-            {tab === 'report' && <TurnReportScreen onContinue={() => goToTab(preReportTab, false)} />}
-            {tab === 'chronicle' && <ChronicleScreen />}
-            {tab === 'save' && <SaveLoadScreen />}
+            {CurrentScreen ? <CurrentScreen /> : <TurnReportScreen onContinue={() => goToTab(preReportTab, false)} />}
           </Suspense>
         </ErrorBoundary>
       </main>
@@ -518,16 +507,19 @@ export default function App() {
         Imperium Aeternum · {t('永恒帝国')} · {BUILD_MARK}
       </footer>
 
-      {showHelp && scene === 'playing' && (
-        <div className="ia-modal-backdrop" onClick={() => setShowHelp(false)}>
-          <div className="ia-help-card" role="dialog" aria-modal="true" aria-label={t('第一次玩：六步上手')} onClick={(e) => e.stopPropagation()}>
-            <div className="ia-display ia-help-title">{t('✦ 第一次玩 · 第 {{current}} / {{total}} 步', { current: helpProgress.current, total: helpProgress.total })}</div>
-            <div className="ia-help-step-title">{t(helpStep.title)}</div>
+      {helpOpen && (
+        <div className="ia-modal-backdrop" onClick={closeHelp}>
+          <div ref={helpRef} className="ia-help-card" tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('第一次玩：六步上手')} onClick={(e) => e.stopPropagation()}>
+            <header className="ia-help-head">
+              <div className="ia-display ia-help-title">{t('✦ 第一次玩 · 第 {{current}} / {{total}} 步', { current: helpProgress.current, total: helpProgress.total })}</div>
+              <button type="button" className="ia-modal-close" onClick={closeHelp} aria-label={t('关闭')}>×</button>
+            </header>
+            <div className="ia-help-step-title" aria-live="polite" aria-atomic="true">{t(helpStep.title)}</div>
             <div className="ia-help-step-body">{t(helpStep.body)}</div>
             <div className="ia-dash-note" style={{ marginTop: 10 }}>
               {t('推荐页面：{{page}}', { page: t(ALL_NAVIGATION_ITEMS.find((x) => x.id === helpStep.tab)?.label ?? helpStep.tab) })}{helpStep.shortcut ? t(' · 快捷键 {{shortcut}}', { shortcut: helpStep.shortcut }) : ''}
             </div>
-            <div className="ia-help-actions">
+            <div className="ia-help-actions ia-onboarding-actions">
               <button className="ia-btn ia-btn--ghost" onClick={dismissGuidance}>{t('不再提示')}</button>
               {tutorialStep > 0 && <button className="ia-btn" onClick={() => setTutorialStep((s) => prevOnboardingIndex(s))}>{t('上一步')}</button>}
               <button className="ia-btn" onClick={goHelpTab}>{t(helpStep.cta)}</button>

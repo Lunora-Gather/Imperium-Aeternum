@@ -19,10 +19,10 @@
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square">
   <img alt="React 18" src="https://img.shields.io/badge/React-18-61dafb?style=flat-square">
   <img alt="Vite 8" src="https://img.shields.io/badge/Vite-8-646cff?style=flat-square">
-  <img alt="Release" src="https://img.shields.io/badge/release-1.2.1_stable-2f855a?style=flat-square">
+  <img alt="Release" src="https://img.shields.io/badge/release-1.2.2_stable-2f855a?style=flat-square">
 </p>
 
-当前为 **1.2.1 正式版**，支持简体中文、繁體中文和 English。无需账号即可玩完整单机，登录后可使用私有云存档、共享活版图和好友聊天。
+当前为 **1.2.2 正式版**，支持简体中文、繁體中文和 English。无需账号即可玩完整单机，登录后可使用私有云存档、共享活版图和好友聊天。
 
 ## 第一次玩
 
@@ -36,6 +36,11 @@
 
 - `?` 新手帮助：用 6 张短说明讲清完整循环。
 - 首局实战引导：带你实际查看经济、省份，完成存档、推进和年报复盘。
+
+## 1.2.2 更新
+
+- 四种主题的滚动条、进度条和卡片侧线更轻。大厅、选国页和局内面板统一了页边留白，窄屏按钮更容易点按。
+- 新手帮助支持用键盘切换操作和关闭弹窗。经济页税率按钮可准确到达 0% 和 50%，到达边界时相应按钮自动停用。
 
 ## 1.2.1 更新
 
@@ -151,9 +156,9 @@ npm run simulate:long
 | 项目 | 当前值 |
 | --- | --- |
 | 在线地址 | [lunora-gather.github.io/Imperium-Aeternum](https://lunora-gather.github.io/Imperium-Aeternum/) |
-| 版本 | `1.2.1`（stable） |
+| 版本 | `1.2.2`（stable） |
 | 主分支 | `main` |
 | 部署 | GitHub Actions → GitHub Pages |
 | 线上后端 | Appwrite Cloud |
 
-GitHub Actions 构建并测试 `main`，发布后逐文件校验线上内容。云函数的版本可在 [Appwrite 部署说明](appwrite/README.md) 中查看。版本详情见 [1.2.1 发布说明](docs/releases/release-notes-v1.2.1.md) 和 [CHANGELOG](CHANGELOG.md)。
+GitHub Actions 构建并测试 `main`，发布后逐文件校验线上内容。云函数的版本可在 [Appwrite 部署说明](appwrite/README.md) 中查看。版本详情见 [1.2.2 发布说明](docs/releases/release-notes-v1.2.2.md) 和 [CHANGELOG](CHANGELOG.md)。

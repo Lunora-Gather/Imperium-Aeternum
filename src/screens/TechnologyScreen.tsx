@@ -5,7 +5,7 @@ registerGovernanceTranslations();
 import { useGameStore } from '../store/gameStore';
 import { instantResearchBlocker } from '../engine/technology';
 import { TECHNOLOGIES, TECH_BY_ID } from '../data/technologies';
-import { Panel, Stat, Btn, Tag, Bar } from '../components/ui';
+import { Panel, Stat, Btn, Tag, Bar, sideRule } from '../components/ui';
 
 const BRANCH_LABEL: Record<string, string> = { agri: '农业', mil: '军事', admin: '行政', culture: '文化' };
 const BRANCH_COLOR: Record<string, string> = { agri: 'var(--food)', mil: 'var(--war)', admin: 'var(--accent)', culture: 'var(--gold)' };
@@ -51,7 +51,7 @@ export default function TechnologyScreen() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
           {route.slice(0, 4).map((r) => {
             const t = nextTech(r.branch, player.tech[r.branch]);
-            return <div key={`${r.branch}-${r.title}`} className="ia-card" style={{ padding: 10, borderLeft: `3px solid ${BRANCH_COLOR[r.branch]}` }}><div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{BRANCH_ICON[r.branch]} {r.title}</strong><Tag text={BRANCH_LABEL[r.branch]} tone={toneForBranch(r.branch)} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{r.body}</div>{t && <div style={{ marginTop: 6, fontSize: 10, color: 'var(--text-mute)' }}>下一项：{t.name} · {t.costSci}科/{t.costGold}金</div>}</div>;
+            return <div key={`${r.branch}-${r.title}`} className="ia-card" style={{ padding: 10, borderLeft: sideRule(BRANCH_COLOR[r.branch]) }}><div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{BRANCH_ICON[r.branch]} {r.title}</strong><Tag text={BRANCH_LABEL[r.branch]} tone={toneForBranch(r.branch)} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{r.body}</div>{t && <div style={{ marginTop: 6, fontSize: 10, color: 'var(--text-mute)' }}>下一项：{t.name} · {t.costSci}科/{t.costGold}金</div>}</div>;
           })}
         </div>
       </Panel>

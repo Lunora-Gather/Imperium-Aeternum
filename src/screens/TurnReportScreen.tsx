@@ -4,7 +4,7 @@ import { localizeReactTree } from '../i18n/reactTree';
 registerGovernanceTranslations();
 // TurnReport v29 — 回合后复盘 + 胜利路线仪表盘：计划 → 推进 → 复盘 → 修正计划
 import { useGameStore } from '../store/gameStore';
-import { Panel, Tag, Btn, Divider } from '../components/ui';
+import { Panel, Tag, Btn, Divider, sideRule } from '../components/ui';
 import { buildStrategicBrief, type StrategicItem } from '../gameplay/strategicAdvisor';
 import { buildTurnReportActions, type TurnReportAction } from '../gameplay/turnReportActions';
 import { buildTurnDebrief, type DebriefPoint } from '../gameplay/turnDebrief';
@@ -96,14 +96,14 @@ function TurnCausalityPanel({ causality }: { causality: TurnCausality }) {
   return localizeReactTree(<div style={{ marginBottom: 12 }}>
     <Divider label="变化因果" />
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 8 }}>
-      {causality.lines.map((line) => <div key={line.id} className="ia-card" style={{ padding: 10, borderLeft: `3px solid ${toneBorder(line.tone)}` }}><strong style={{ fontSize: 12 }}>{line.title}</strong><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.55, marginTop: 4 }}>{line.detail}</div></div>)}
+      {causality.lines.map((line) => <div key={line.id} className="ia-card" style={{ padding: 10, borderLeft: sideRule(toneBorder(line.tone)) }}><strong style={{ fontSize: 12 }}>{line.title}</strong><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.55, marginTop: 4 }}>{line.detail}</div></div>)}
     </div>
   </div>);
 }
 
 function DebriefPanel({ debrief, jumpToTab }: { debrief: NonNullable<ReturnType<typeof buildTurnDebrief>>; jumpToTab: (tab: string) => void }) {
   const points = [...debrief.worsened, ...debrief.improved].slice(0, 4);
-  return localizeReactTree(<div style={{ marginBottom: 12 }}><Divider label="年度复盘" /><div className="ia-card" style={{ padding: 10, borderLeft: `3px solid ${toneBorder(debrief.tone)}`, marginBottom: 8 }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div><strong style={{ fontSize: 14 }}>{debrief.title}</strong><div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>{debrief.verdict}</div></div><Tag text={`${debrief.score}/100`} tone={itemTone(debrief.tone)} /></div></div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>{points.length === 0 ? <div className="ia-card" style={{ padding: 10, color: 'var(--text-mute)', fontSize: 12 }}>没有明显波动，下一年按路线图稳步推进。</div> : points.map((p) => <DebriefPointCard key={p.id} point={p} jumpToTab={jumpToTab} />)}</div></div>);
+  return localizeReactTree(<div style={{ marginBottom: 12 }}><Divider label="年度复盘" /><div className="ia-card" style={{ padding: 10, borderLeft: sideRule(toneBorder(debrief.tone)), marginBottom: 8 }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}><div><strong style={{ fontSize: 14 }}>{debrief.title}</strong><div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>{debrief.verdict}</div></div><Tag text={`${debrief.score}/100`} tone={itemTone(debrief.tone)} /></div></div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>{points.length === 0 ? <div className="ia-card" style={{ padding: 10, color: 'var(--text-mute)', fontSize: 12 }}>没有明显波动，下一年按路线图稳步推进。</div> : points.map((p) => <DebriefPointCard key={p.id} point={p} jumpToTab={jumpToTab} />)}</div></div>);
 }
 
 function DebriefPointCard({ point, jumpToTab }: { point: DebriefPoint; jumpToTab: (tab: string) => void }) {
@@ -116,4 +116,4 @@ function VictoryRoutesPanel({ routes, jumpToTab }: { routes: VictoryRouteCard[];
 
 function Row({ k, v, neg }: { k: string; v: number; neg?: boolean }) { return localizeReactTree(<div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', borderBottom: '1px solid rgba(42,58,90,0.3)' }}><span style={{ color: 'var(--text-mute)' }}>{k}</span><span style={{ fontVariantNumeric: 'tabular-nums', color: neg ? 'var(--war)' : 'var(--good)', fontWeight: 600 }}>{v >= 0 ? '+' : ''}{Math.round(v)}</span></div>); }
 function DeltaBox({ label, v }: { label: string; v: number }) { const good = v >= 0; return localizeReactTree(<div className="ia-card" style={{ textAlign: 'center' }}><div style={{ fontSize: 11, color: 'var(--text-mute)', marginBottom: 4 }}>{label}</div><div style={{ fontSize: 18, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: good ? 'var(--good)' : 'var(--war)' }}>{good ? '+' : ''}{Math.round(v)}</div></div>); }
-function Bar({ value, max, positive, label }: { value: number; max: number; positive: boolean; label: string }) { const pct = Math.max(0, Math.min(100, (value / max) * 100)); return <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.max(0, Math.min(max, value))} style={{ background: 'var(--bg-inset)', borderRadius: 3, height: 10, overflow: 'hidden' }}><div style={{ width: `${pct}%`, height: '100%', background: positive ? 'var(--good)' : 'var(--war)', transition: 'width 0.3s' }} /></div>; }
+function Bar({ value, max, positive, label }: { value: number; max: number; positive: boolean; label: string }) { const pct = Math.max(0, Math.min(100, (value / max) * 100)); return <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.max(0, Math.min(max, value))} style={{ background: 'var(--meter-track)', borderRadius: 3, height: 'var(--meter-height)', overflow: 'hidden' }}><div style={{ width: `${pct}%`, height: '100%', background: positive ? 'var(--good)' : 'var(--war)', transition: 'width 0.3s' }} /></div>; }

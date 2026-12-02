@@ -5,18 +5,24 @@ registerGovernanceTranslations();
 // Economy v3 — 经济判断：赤字、缺粮、税率、贸易风险先于操作
 import { reclamationBlocker } from '../gameplay/actions/provinceActions';
 import { economyOutlook } from '../gameplay/economyOutlook';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useGameStore } from '../store/gameStore';
 import TradeRoutesPanel from '../components/TradeRoutesPanel';
 import { taxIncomeAtRate } from '../engine/economy';
 import { provincesOf } from '../engine/init';
-import { Panel, Stat, Btn, Tag, Divider } from '../components/ui';
+import { Panel, Stat, Btn, Tag, Divider, sideRule } from '../components/ui';
 
 export default function EconomyScreen() {
   const { state, setTaxRate, jumpToTab, setPendingProvince } = useGameStore();
   const player = useGameStore((s) => s.state.nations[s.state.playerNationId]);
   const report = state.lastReport;
-  const taxPct = Math.round(player.taxRate * 100);
+  // Step in percentage points so repeated clicks reach the exact endpoints.
+  const taxPercent = Number((player.taxRate * 100).toFixed(10));
+  const roundedTaxPercent = Math.round(taxPercent);
+  const adjustTaxRate = useCallback((points: number) => {
+    const nextPercent = Math.min(50, Math.max(0, taxPercent + points));
+    if (nextPercent !== taxPercent) setTaxRate(nextPercent / 100);
+  }, [taxPercent, setTaxRate]);
   const income = report ? report.income.tax + report.income.trade + report.income.building : 0;
   const expense = report ? report.expense.military + report.expense.corruption : 0;
   const netIncome = report ? income - expense : 0;
@@ -29,9 +35,9 @@ export default function EconomyScreen() {
   const taxDeltaIfUp = higherTaxEst - curTaxEst;
   const taxDeltaIfDown = curTaxEst - lowerTaxEst;
 
-  const taxAdvice = taxPct <= 10 ? { txt: '低税·民心稳', tone: 'good' as const }
-    : taxPct <= 20 ? { txt: '均衡·推荐', tone: 'info' as const }
-    : taxPct <= 30 ? { txt: '高税·民心承压', tone: 'warn' as const }
+  const taxAdvice = roundedTaxPercent <= 10 ? { txt: '低税·民心稳', tone: 'good' as const }
+    : roundedTaxPercent <= 20 ? { txt: '均衡·推荐', tone: 'info' as const }
+    : roundedTaxPercent <= 30 ? { txt: '高税·民心承压', tone: 'warn' as const }
     : { txt: '苛税·风险高', tone: 'danger' as const };
 
   useEffect(() => {
@@ -39,18 +45,18 @@ export default function EconomyScreen() {
       if (ignoreGameShortcut(e)) return;
       const hasPending = state.pendingEvents.some((p) => p.nationId === player.id);
       if (hasPending) return;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); setTaxRate(Math.max(0, player.taxRate - 0.02)); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); setTaxRate(Math.min(0.5, player.taxRate + 0.02)); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); adjustTaxRate(-2); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); adjustTaxRate(2); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [player.taxRate, setTaxRate, state.pendingEvents, player.id]);
+  }, [adjustTaxRate, state.pendingEvents, player.id]);
 
   const advice: { title: string; body: string; tone: 'danger' | 'warn' | 'good' | 'info' }[] = [];
   if (grain.tone !== 'good') advice.push({ title: grain.title, body: grain.detail, tone: grain.tone });
   if (player.resources.gold < 0 || projectedNet < -80) advice.push({ title: '止住赤字', body: '财政正在失血，优先调税、补贸易、压腐败或结束高成本战争。', tone: 'danger' });
   if (player.government.corruption > 55) advice.push({ title: '腐败拖累', body: '腐败会吞掉收入，政治页应优先推行降腐败法律或政策。', tone: 'warn' });
-  if (taxPct > 30) advice.push({ title: '税率过高', body: '苛税短期增收，但会压低民心和稳定，不适合长期维持。', tone: 'warn' });
+  if (roundedTaxPercent > 30) advice.push({ title: '税率过高', body: '苛税短期增收，但会压低民心和稳定，不适合长期维持。', tone: 'warn' });
   if (riskyTrade.length > 0) advice.push({ title: '贸易依赖风险', body: `${riskyTrade.length} 条贸易关系恶化，收入可能折损。`, tone: 'warn' });
   if (advice.length === 0) advice.push({ title: '经济尚稳', body: '可按国运目标选择贸易扩张、低税养民或积累国库。', tone: 'good' });
 
@@ -63,12 +69,12 @@ export default function EconomyScreen() {
       </Panel>
 
       <Panel title="经济总览" accent>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 130px), 1fr))', gap: 10, marginBottom: 12 }}>
+        <div className="ia-economy-core">
           <Stat kind="core" accent="var(--gold)" label="国库" value={player.resources.gold} warn={player.resources.gold < 0} />
           <Stat kind="core" accent="var(--food)" label="粮食" value={player.resources.food} warn={player.resources.food < 0} />
           <Stat kind="core" accent={projectedNet >= 0 ? 'var(--good)' : 'var(--war)'} label="预计常规净收入" value={projectedNet} warn={projectedNet < 0} />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 100px), 1fr))', gap: 10, marginBottom: 12 }}>
+        <div className="ia-economy-resources">
           <Stat label="木材" value={player.resources.wood} />
           <Stat label="铁矿" value={player.resources.iron} />
           <Stat label="补给" value={player.resources.supply} />
@@ -94,18 +100,18 @@ export default function EconomyScreen() {
         <Divider label="税率调整" />
         <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>当前税率</span>
-          <strong style={{ fontSize: 22, color: 'var(--warn)' }}>{taxPct}%</strong>
+          <strong style={{ fontSize: 22, color: 'var(--warn)' }}>{roundedTaxPercent}%</strong>
           <Tag text={taxAdvice.txt} tone={taxAdvice.tone} />
           <span className="dim" style={{ fontSize: 11 }}>键盘 ←/→ 微调 ±2%</span>
         </div>
-        <Bar value={taxPct} max={50} kind="low" label="税率" />
+        <Bar value={roundedTaxPercent} max={50} kind="low" label="税率" />
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--text-dim)', marginTop: 2, marginBottom: 8 }}><span>0%</span><span>25%</span><span>50%</span></div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-          <Btn label="-5%" variant="ghost" onClick={() => setTaxRate(Math.max(0, player.taxRate - 0.05))} />
-          <Btn label="-2%" variant="ghost" onClick={() => setTaxRate(Math.max(0, player.taxRate - 0.02))} />
+        <div className="ia-tax-actions" role="group" aria-label="税率调整">
+          <Btn label="-5%" variant="ghost" disabled={taxPercent <= 0} onClick={() => adjustTaxRate(-5)} />
+          <Btn label="-2%" variant="ghost" disabled={taxPercent <= 0} onClick={() => adjustTaxRate(-2)} />
           <Btn label="重置 15%" variant="ghost" onClick={() => setTaxRate(0.15)} />
-          <Btn label="+2%" variant="ghost" onClick={() => setTaxRate(Math.min(0.5, player.taxRate + 0.02))} />
-          <Btn label="+5%" variant="ghost" onClick={() => setTaxRate(Math.min(0.5, player.taxRate + 0.05))} />
+          <Btn label="+2%" variant="ghost" disabled={taxPercent >= 50} onClick={() => adjustTaxRate(2)} />
+          <Btn label="+5%" variant="ghost" disabled={taxPercent >= 50} onClick={() => adjustTaxRate(5)} />
         </div>
         <div className="ia-card" style={{ padding: 10, background: 'var(--bg-inset)', fontSize: 11 }}>
           <div style={{ color: 'var(--text-dim)', marginBottom: 4 }}>税率预估</div>
@@ -149,7 +155,7 @@ export default function EconomyScreen() {
 }
 
 function Guide({ title, body, tone }: { title: string; body: string; tone: 'danger' | 'warn' | 'good' | 'info' }) {
-  return <div className="ia-card" style={{ padding: 10, borderLeft: `3px solid var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})` }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{title}</strong><Tag text={tone === 'danger' ? '紧急' : tone === 'warn' ? '注意' : tone === 'good' ? '良好' : '建议'} tone={tone} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{body}</div></div>;
+  return <div className="ia-card" style={{ padding: 10, borderLeft: sideRule(`var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})`) }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{title}</strong><Tag text={tone === 'danger' ? '紧急' : tone === 'warn' ? '注意' : tone === 'good' ? '良好' : '建议'} tone={tone} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{body}</div></div>;
 }
 
 function Row({ k, v, negative }: { k: string; v: number; negative?: boolean }) {
@@ -161,5 +167,5 @@ function Bar({ value, max = 100, kind = 'neutral', label = '进度' }: { value: 
   let c = 'var(--bar-good)';
   if (kind === 'low') c = pct <= 40 ? 'var(--bar-good)' : pct <= 70 ? 'var(--bar-warn)' : 'var(--bar-bad)';
   if (kind === 'high') c = pct >= 60 ? 'var(--bar-good)' : pct >= 30 ? 'var(--bar-warn)' : 'var(--bar-bad)';
-  return <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.max(0, Math.min(max, value))} style={{ background: 'var(--bg-inset)', borderRadius: 3, height: 10, overflow: 'hidden' }}><div style={{ width: `${pct}%`, height: '100%', background: c, transition: 'width 0.25s' }} /></div>;
+  return <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.max(0, Math.min(max, value))} style={{ background: 'var(--meter-track)', borderRadius: 3, height: 'var(--meter-height)', overflow: 'hidden' }}><div style={{ width: `${pct}%`, height: '100%', background: c, transition: 'width 0.25s' }} /></div>;
 }

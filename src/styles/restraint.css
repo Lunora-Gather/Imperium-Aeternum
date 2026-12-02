@@ -31,9 +31,7 @@
 .ia-map-atlas,
 .ia-map-stat-grid div,
 .ia-map-detail,
-.ia-map-legend,
-.ia-lever-panel,
-.ia-lever {
+.ia-map-legend {
   box-shadow: none !important;
   background: color-mix(in srgb, var(--bg-panel) 94%, transparent) !important;
   border-color: color-mix(in srgb, var(--border) 84%, transparent) !important;
@@ -153,10 +151,14 @@
 }
 .ia-scenario-card,
 .ia-choice-card {
-  min-height: 156px !important;
   padding: 14px !important;
   border-radius: 11px !important;
   transition: border-color .16s ease, background .16s ease !important;
+}
+.ia-choice-card {
+  display: grid;
+  align-content: start;
+  min-height: 110px;
 }
 .ia-scenario-card:hover,
 .ia-choice-card:hover {
@@ -173,50 +175,6 @@
 }
 .ia-scenario-foot {
   color: color-mix(in srgb, var(--gold) 76%, var(--text-mute)) !important;
-}
-
-/* 杆组仪表：变成朴素管理表，不要炫彩仪表盘 */
-.ia-lever-panel {
-  padding: 12px !important;
-  border-radius: 10px !important;
-}
-.ia-lever-panel-head {
-  margin-bottom: 10px !important;
-}
-.ia-lever-grid {
-  gap: 8px !important;
-}
-.ia-lever {
-  padding: 8px 10px !important;
-  border-radius: 9px !important;
-}
-.ia-lever-name,
-.ia-lever-value {
-  font-size: 11px !important;
-}
-.ia-lever-track {
-  height: 12px !important;
-  border-radius: 6px !important;
-  box-shadow: none !important;
-  background: color-mix(in srgb, var(--bg-inset) 70%, transparent) !important;
-}
-.ia-lever-fill {
-  opacity: .72 !important;
-  box-shadow: none !important;
-}
-.ia-lever-threshold {
-  opacity: .45 !important;
-  width: 1px !important;
-}
-.ia-lever-threshold span {
-  display: none !important;
-}
-.ia-lever-danger {
-  opacity: .38 !important;
-}
-.ia-lever-foot {
-  margin-top: 7px !important;
-  font-size: 9.5px !important;
 }
 
 /* 舆图：不要炫彩战略图，改成淡色信息图 */

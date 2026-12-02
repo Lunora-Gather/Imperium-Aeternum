@@ -1,6 +1,6 @@
 // V43 经济内政顾问面板：展示财政、粮食、补给、稳定、腐败和地方风险。
 
-import { Tag } from './ui';
+import { Tag, sideRule } from './ui';
 import type { EconomyAdvisorPlan, EconomyAdvisorTone } from '../gameplay/economyAdvisor';
 import { createScopedTranslator } from '../i18n/scoped';
 import { dashboardCatalog } from '../i18n/catalogs/dashboard';
@@ -24,7 +24,7 @@ export default function EconomyAdvisorPanel({ plan, jumpToTab }: { plan: Economy
       </div>
     </header>
 
-    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: `3px solid ${toneBorder(plan.tone)}` }}>
+    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: sideRule(toneBorder(plan.tone)) }}>
       <strong style={{ fontSize: 14 }}>{plan.title}</strong>
       <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, marginTop: 5 }}>{plan.summary}</div>
     </div>

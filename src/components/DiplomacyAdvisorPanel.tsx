@@ -1,6 +1,6 @@
 // V44 外交顾问面板：展示外交态势、威胁、贸易与同盟窗口。
 
-import { Tag } from './ui';
+import { Tag, sideRule } from './ui';
 import type { DiplomacyAdvisorPlan, DiplomacyAdvisorTone } from '../gameplay/diplomacyAdvisor';
 import { createScopedTranslator } from '../i18n/scoped';
 import { dashboardCatalog } from '../i18n/catalogs/dashboard';
@@ -24,7 +24,7 @@ export default function DiplomacyAdvisorPanel({ plan, jumpToTab }: { plan: Diplo
       </div>
     </header>
 
-    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: `3px solid ${toneBorder(plan.tone)}` }}>
+    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: sideRule(toneBorder(plan.tone)) }}>
       <strong style={{ fontSize: 14 }}>{plan.title}</strong>
       <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, marginTop: 5 }}>{plan.summary}</div>
     </div>

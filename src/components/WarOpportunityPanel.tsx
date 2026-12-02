@@ -1,6 +1,6 @@
 // V41 战争机会面板：展示最佳扩张目标、阻断项和候选战场。
 
-import { Tag } from './ui';
+import { Tag, sideRule } from './ui';
 import type { WarOpportunityAdvice } from '../gameplay/warOpportunityAdvisor';
 import type { WarAssessmentTone } from '../gameplay/warAssessment';
 import { localizeReactTree } from '../i18n/reactTree';
@@ -25,7 +25,7 @@ export default function WarOpportunityPanel({ advice, onPreview }: { advice: War
       <Tag text={advice.tone === 'good' ? '可扩张' : advice.tone === 'warn' ? '先整备' : '暂缓'} tone={tagTone(advice.tone)} />
     </header>
 
-    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: `3px solid ${toneBorder(advice.tone)}` }}>
+    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: sideRule(toneBorder(advice.tone)) }}>
       <strong style={{ fontSize: 14 }}>{advice.title}</strong>
       <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, marginTop: 5 }}>{advice.summary}</div>
     </div>

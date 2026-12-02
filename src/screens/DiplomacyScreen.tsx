@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from '../utils/motion';
 import { registerGovernanceTranslations } from '../i18n/catalogs/governance';
 import { localizeReactTree } from '../i18n/reactTree';
 registerGovernanceTranslations();
@@ -5,7 +6,7 @@ registerGovernanceTranslations();
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { findRelationExplicit } from '../engine/diplomacy';
-import { Panel, Stat, Btn, Tag } from '../components/ui';
+import { Panel, Stat, Btn, Tag, sideRule } from '../components/ui';
 import type { DiplomaticRelation, Nation } from '../types/game';
 import { getAIStrategyInfo } from '../gameplay/strategyFocus';
 import { buildDiplomaticIntelBrief, buildDiplomaticIntelBoard, buildNationStyleProfile, type DiplomaticIntelBrief, type NationStyleProfile } from '../gameplay/nationIntel';
@@ -72,7 +73,7 @@ export default function DiplomacyScreen() {
   useEffect(() => {
     if (!focusNation) return;
     const el = document.getElementById(`diplo-${focusNation}`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (el) el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
     const timer = setTimeout(() => setFocusNation(null), 2000);
     return () => clearTimeout(timer);
   }, [focusNation]);
@@ -110,7 +111,7 @@ export default function DiplomacyScreen() {
   return localizeReactTree(<div className="ia-screen-stack">
     <Panel title="外交判断" accent>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8, marginBottom: 10 }}>
-        <div className="ia-card" style={{ padding: 10, borderLeft: `3px solid ${toneBorder(intelBoard[0]?.intel.tone ?? 'info')}` }}><Tag text="建议" tone={intelBoard[0]?.intel.tone ?? 'info'} /><div style={{ fontSize: 12, lineHeight: 1.55, marginTop: 6 }}>{strategicAdvice}</div></div>
+        <div className="ia-card" style={{ padding: 10, borderLeft: sideRule(toneBorder(intelBoard[0]?.intel.tone ?? 'info')) }}><Tag text="建议" tone={intelBoard[0]?.intel.tone ?? 'info'} /><div style={{ fontSize: 12, lineHeight: 1.55, marginTop: 6 }}>{strategicAdvice}</div></div>
         <MiniList title="威胁" rows={threats} empty="暂无迫切威胁" tone="danger" onPick={pick} />
         <MiniList title="贸易" rows={tradeTargets} empty="暂无合适贸易对象" tone="good" onPick={pick} />
         <MiniList title="同盟" rows={allianceTargets} empty="暂无可结盟对象" tone="info" onPick={pick} />

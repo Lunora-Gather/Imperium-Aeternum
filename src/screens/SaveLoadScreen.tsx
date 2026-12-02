@@ -9,7 +9,7 @@ import { provincesOf } from '../engine/init';
 import { SAVE_VERSION, SLOT_CHANGED, slotStorageValue } from '../store/persistence';
 import { useSavePreviews } from '../components/useSavePreviews';
 import type { SaveRecoveryPreview } from '../gameplay/saveRecovery';
-import { Panel, Btn, Tag, Divider } from '../components/ui';
+import { Panel, Btn, Tag, Divider, sideRule } from '../components/ui';
 import { AccountButton, CloudSaveSlots } from '../components/account/AccountPanel';
 import CampaignExitControl from '../components/CampaignExitControl';
 import { useAccountStore } from '../store/accountStore';
@@ -93,7 +93,7 @@ export default function SaveLoadScreen() {
         <Health label="可自动修复" value={repairable} tone={repairable > 0 ? 'warn' : 'good'} />
         <Health label="风险/损坏" value={risky + broken} tone={risky + broken > 0 ? 'danger' : 'good'} />
       </div>
-      <div className="ia-card" style={{ padding: 10, borderLeft: `3px solid var(--${advice.tone === 'danger' ? 'war' : advice.tone === 'warn' ? 'warn' : advice.tone === 'good' ? 'good' : 'border'})` }}><Tag text="建议" tone={advice.tone} /><span style={{ marginLeft: 8, fontSize: 12, color: 'var(--text-mute)' }}>{advice.text}</span></div>
+      <div className="ia-card" style={{ padding: 10, borderLeft: sideRule(`var(--${advice.tone === 'danger' ? 'war' : advice.tone === 'warn' ? 'warn' : advice.tone === 'good' ? 'good' : 'border'})`) }}><Tag text="建议" tone={advice.tone} /><span style={{ marginLeft: 8, fontSize: 12, color: 'var(--text-mute)' }}>{advice.text}</span></div>
       </>}
     </Panel>
 

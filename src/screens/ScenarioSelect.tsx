@@ -9,7 +9,7 @@ import { getScenarioProfile, nationStyleTags, recommendedScenarioIds, summarizeS
 import { buildScenarioChallengeGuide, summarizeChallengePath, type ScenarioChallengeGuide } from '../gameplay/difficultyGuide';
 import { buildLaunchHandbook, type LaunchHandbook } from '../gameplay/launchHandbook';
 import { BUILD_MARK } from '../buildInfo';
-import { Btn, Tag } from '../components/ui';
+import { Btn, Tag, sideRule } from '../components/ui';
 import { AccountButton, CloudSaveSlots } from '../components/account/AccountPanel';
 import { SharedWorldButton } from '../components/shared-world/SharedWorldLobby';
 import { SocialButton } from '../components/social/SocialPanel';
@@ -208,7 +208,7 @@ function HandbookPanel({ handbook }: { handbook: LaunchHandbook }) {
 
 function ChallengePanel({ guide, compact = false }: { guide: ScenarioChallengeGuide; compact?: boolean }) {
   const { t } = useI18n();
-  return <section className={`ia-challenge-panel ${compact ? 'ia-challenge-panel--compact' : ''}`} style={{ borderColor: `var(--${toneVar(guide.tone)})` }}>
+  return <section className={`ia-challenge-panel ${compact ? 'ia-challenge-panel--compact' : ''}`} style={{ borderInlineStart: sideRule(`var(--${toneVar(guide.tone)})`, 2) }}>
     <div className="ia-challenge-head">
       <div>
         <Tag text={t(guide.label)} tone={guide.tone} />
@@ -254,7 +254,7 @@ function ContinuePanel({ summary, slots, onPick, onStartRecommended, onRefresh }
   const { t } = useI18n();
   const best = summary.best;
   const others = slots.filter(s => s.slot !== best?.slot && s.status !== 'empty' && s.status !== 'broken');
-  return <section className="ia-continue-panel" style={{ borderColor: `var(--${toneVar(summary.tone)})` }}>
+  return <section className="ia-continue-panel" style={{ borderInlineStart: sideRule(`var(--${toneVar(summary.tone)})`, 2) }}>
     <div className="ia-continue-copy">
       <div className="ia-continue-tags">
         <Tag text={t('继续游戏')} tone={summary.tone} />

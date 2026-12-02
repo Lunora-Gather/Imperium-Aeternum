@@ -1,6 +1,6 @@
 // V41 战争预演面板：把战争评估/预演转成可直接放入军事页或宣战弹窗的 UI。
 
-import { Tag } from './ui';
+import { Tag, sideRule } from './ui';
 import type { WarPreview } from '../gameplay/warPreview';
 import type { WarAssessmentTone } from '../gameplay/warAssessment';
 
@@ -21,7 +21,7 @@ export default function WarPreviewPanel({ preview, onPrimary }: { preview: WarPr
       </div>
     </header>
 
-    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: `3px solid ${toneBorder(preview.tone)}` }}>
+    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: sideRule(toneBorder(preview.tone)) }}>
       <strong style={{ fontSize: 14 }}>{preview.title}</strong>
       <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, marginTop: 5 }}>{preview.summary}</div>
     </div>

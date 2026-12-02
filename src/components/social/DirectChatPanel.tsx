@@ -1,3 +1,4 @@
+import { preferredScrollBehavior } from '../../utils/motion';
 import { useEffect, useRef } from 'react';
 import { worldMessageMediaUrl } from '../../services/appwrite/socialService';
 import { useAccountStore } from '../../store/accountStore';
@@ -14,7 +15,7 @@ export function DirectChatPanel({ friendUserId, friendName, onBack }: { friendUs
   const logRef = useRef<HTMLDivElement>(null);
   useEffect(() => { void store.refreshDirectMessages(friendUserId); }, [friendUserId]);
   useEffect(() => { store.markConversationRead(friendUserId); return () => store.markConversationRead(null); }, [friendUserId]);
-  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' }); }, [messages.length]);
+  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: preferredScrollBehavior() }); }, [messages.length]);
 
   return <section className="ia-direct-chat">
     <header><button className="ia-btn ia-btn--ghost" onClick={onBack}>← {t('好友列表')}</button><div><span>PRIVATE CHANNEL</span><strong>{friendName}</strong><small>{t('跨版图好友私聊 · 仅双方可见 · 支持文字与图片')}</small></div></header>

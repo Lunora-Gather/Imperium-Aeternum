@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { provincesOf } from '../engine/init';
 import { findRelationExplicit } from '../engine/diplomacy';
-import { Panel, Stat, Btn, Tag, Bar } from '../components/ui';
+import { Panel, Stat, Btn, Tag, Bar, sideRule } from '../components/ui';
 import WarPreviewPanel from '../components/WarPreviewPanel';
 import MilitaryWarOpportunityBridge from '../components/MilitaryWarOpportunityBridge';
 import { assessWar } from '../gameplay/warAssessment';
@@ -122,7 +122,7 @@ function BattleReportModal({ war, onClose }: { war: War; onClose: () => void }) 
             {war.battleReports.slice().reverse().map((r, i) => {
               const tone = r.outcome === 'advance' ? 'good' : r.outcome === 'repelled' ? 'danger' : 'warn';
               const icon = r.outcome === 'advance' ? '▲' : r.outcome === 'repelled' ? '▼' : '◆';
-              return <div key={i} className="ia-card ia-report-row" style={{ padding: 10, borderLeft: `3px solid var(--${tone === 'good' ? 'good' : tone === 'danger' ? 'war' : 'warn'})`, animationDelay: `${i * 0.08}s` }}>
+              return <div key={i} className="ia-card ia-report-row" style={{ padding: 10, borderLeft: sideRule(`var(--${tone === 'good' ? 'good' : tone === 'danger' ? 'war' : 'warn'})`), animationDelay: `${i * 0.08}s` }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><strong style={{ fontSize: 12, color: `var(--${tone === 'good' ? 'good' : tone === 'danger' ? 'war' : 'warn'})` }}>{icon} {r.narrative}</strong></div>
                 <div style={{ fontSize: 11, color: 'var(--text-dim)', display: 'flex', gap: 12 }}><span>我军 {r.attSize} → 折 {r.attLoss}</span><span>敌军 {r.defSize} → 折 {r.defLoss}</span><span>进度 {r.progressDelta >= 0 ? '+' : ''}{r.progressDelta}%</span></div>
               </div>;
@@ -177,7 +177,7 @@ export default function MilitaryScreen() {
   return localizeReactTree(<div className="ia-screen-stack ia-military-screen">
     <Panel title="军情判断" accent>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
-        {guidance.slice(0, 3).map((g, i) => <div key={i} className="ia-card" style={{ padding: 10, borderLeft: `3px solid var(--${g.tone === 'danger' ? 'war' : g.tone === 'warn' ? 'warn' : g.tone === 'good' ? 'good' : 'border'})` }}>
+        {guidance.slice(0, 3).map((g, i) => <div key={i} className="ia-card" style={{ padding: 10, borderLeft: sideRule(`var(--${g.tone === 'danger' ? 'war' : g.tone === 'warn' ? 'warn' : g.tone === 'good' ? 'good' : 'border'})`) }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{g.title}</strong><Tag text={g.tone === 'danger' ? '紧急' : g.tone === 'warn' ? '注意' : g.tone === 'good' ? '机会' : '情报'} tone={g.tone} /></div>
           <div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{g.body}</div>
         </div>)}
@@ -204,7 +204,7 @@ export default function MilitaryScreen() {
         {player.army.map((a) => {
           const prov = state.provinces[a.location];
           const front = frontierProvinceIds.has(a.location);
-          return <div key={a.id} className="ia-card" style={{ padding: 10, borderLeft: front ? '3px solid var(--war)' : undefined }}>
+          return <div key={a.id} className="ia-card" style={{ padding: 10, borderLeft: front ? sideRule('var(--war)') : undefined }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}><strong style={{ fontSize: 13 }}>{prov?.name ?? a.location}</strong><div style={{ display: 'flex', gap: 4 }}><Tag text={`${a.size}人`} tone="info" />{front && <Tag text="前线" tone="danger" />}</div></div>
             <StatRowMini label="士气" value={a.morale} kind="high" /><StatRowMini label="训练" value={a.training} kind="high" /><StatRowMini label="装备" value={a.equipment} kind="high" />
             <Btn label="调动" variant="ghost" onClick={() => setMoveTarget(a)} />

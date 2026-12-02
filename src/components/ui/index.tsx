@@ -2,6 +2,10 @@
 import type { ReactNode } from 'react';
 import { translate } from '../../i18n';
 
+export function sideRule(color: string, width = 3): string {
+  return `${width}px solid color-mix(in srgb, ${color} var(--side-rule-strength), transparent)`;
+}
+
 // ── Panel：分区面板，display 字体标题，金色顶饰 ──
 export function Panel({ title, children, actions, accent, icon }: {
   title: string;
@@ -11,32 +15,13 @@ export function Panel({ title, children, actions, accent, icon }: {
   icon?: string;
 }) {
   return (
-    <section className="ia-panel" style={{
-      background: accent
-        ? 'linear-gradient(180deg, var(--bg-raised) 0%, var(--bg-panel) 100%)'
-        : 'var(--bg-panel)',
-      borderRadius: 'var(--radius)',
-      padding: 'var(--panel-padding, var(--space-5))',
-      marginBottom: 'var(--space-5)',
-      border: `1px solid ${accent ? 'var(--border-bright)' : 'var(--border)'}`,
-      boxShadow: accent ? '0 6px 24px rgba(0,0,0,0.35), inset 0 1px 0 rgba(201,164,78,0.06)' : '0 2px 8px rgba(0,0,0,0.2)',
-      position: 'relative',
-    }}>
-      {/* 标题行 —— display 字体 + 可选图标 + 金色细线分隔 */}
-      <header style={{
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap',
-        marginBottom: 'var(--space-4)', gap: 'var(--space-3)',
-        paddingBottom: 'var(--space-3)',
-        borderBottom: '1px solid var(--border)',
-      }}>
-        <h3 className="ia-display" style={{
-          margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--text)',
-          display: 'flex', alignItems: 'center', gap: 'var(--space-2)',
-        }}>
+    <section className={accent ? 'ia-panel ia-panel--accent' : 'ia-panel'}>
+      <header className="ia-panel-head">
+        <h3 className="ia-display">
           {icon && <span style={{ fontSize: 16, opacity: 0.8 }}>{icon}</span>}
           {translate(title)}
         </h3>
-        {actions && <div style={{ display: 'flex', gap: 'var(--space-2)' }}>{actions}</div>}
+        {actions && <div className="ia-panel-actions">{actions}</div>}
       </header>
       {children}
     </section>
@@ -44,7 +29,7 @@ export function Panel({ title, children, actions, accent, icon }: {
 }
 
 // ── Bar：进度条，青铜质感，阈值分档 ──
-export function Bar({ value, max = 100, color, kind = 'neutral', height = 8, label = '进度' }: {
+export function Bar({ value, max = 100, color, kind = 'neutral', height, label = '进度' }: {
   value: number;
   max?: number;
   color?: string;
@@ -65,14 +50,12 @@ export function Bar({ value, max = 100, color, kind = 'neutral', height = 8, lab
   }
   return (
     <div role="progressbar" aria-label={translate(label)} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.max(0, Math.min(max, value))} style={{
-      background: 'var(--bg-inset)', borderRadius: height / 2, height, overflow: 'hidden',
-      width: '100%', border: '1px solid rgba(61,51,36,0.5)',
-      boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.4)',
+      background: 'var(--meter-track)', borderRadius: 999, height: height ?? 'var(--meter-height)', overflow: 'hidden',
+      width: '100%',
     }}>
       <div style={{
         width: `${pct}%`, height: '100%', background: c,
-        transition: 'width 0.4s cubic-bezier(0.4,0,0.2,1)', borderRadius: height / 2,
-        boxShadow: `0 0 8px ${c}40`,
+        transition: 'width 0.4s cubic-bezier(0.4,0,0.2,1)', borderRadius: 'inherit',
       }} />
     </div>
   );
@@ -106,7 +89,7 @@ export function Stat({ label, value, warn, kind = 'minor', accent, icon }: {
         position: 'relative', overflow: 'hidden', padding: 'var(--space-4)',
         display: 'flex', flexDirection: 'column', gap: 'var(--space-2)',
       }}>
-        {accent && <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 2, background: accent, boxShadow: `0 0 12px ${accent}` }} />}
+        {accent && <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 2, background: accent, opacity: 'var(--side-rule-strength)' }} />}
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', color: 'var(--text-mute)' }}>
           {icon && <span style={{ fontSize: 13, opacity: 0.7 }}>{icon}</span>}
           <span className="ia-up" style={{ fontSize: 10 }}>{translate(label)}</span>

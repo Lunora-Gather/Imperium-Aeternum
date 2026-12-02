@@ -32,6 +32,7 @@
 
 - [`releases/release-checklist.md`](releases/release-checklist.md)
 - [`releases/release-qa-v1.1.1.md`](releases/release-qa-v1.1.1.md)
+- [1.2.2 发布说明](releases/release-notes-v1.2.2.md)
 - [1.2.1 发布说明](releases/release-notes-v1.2.1.md)
 - [1.2.0 发布说明](releases/release-notes-v1.2.0.md)
 - [1.1.2 发布说明](releases/release-notes-v1.1.2.md)

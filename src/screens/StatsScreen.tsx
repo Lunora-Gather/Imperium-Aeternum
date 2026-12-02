@@ -4,7 +4,7 @@ import { localizeReactTree } from '../i18n/reactTree';
 registerGovernanceTranslations();
 // Stats v2 — 大局诊断 + 趋势图表
 import { useGameStore } from '../store/gameStore';
-import { Panel, Tag } from '../components/ui';
+import { Panel, Tag, sideRule } from '../components/ui';
 import { FACTIONS } from '../data/factions';
 import { analyzeCampaignReports } from '../gameplay/campaignHealth';
 
@@ -105,7 +105,7 @@ export default function StatsScreen() {
 }
 
 function Guide({ title, body, tone }: { title: string; body: string; tone: 'danger' | 'warn' | 'good' | 'info' }) {
-  return <div className="ia-card" style={{ padding: 10, borderLeft: `3px solid var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})` }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{title}</strong><Tag text={tone === 'danger' ? '紧急' : tone === 'warn' ? '注意' : tone === 'good' ? '良好' : '建议'} tone={tone} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{body}</div></div>;
+  return <div className="ia-card" style={{ padding: 10, borderLeft: sideRule(`var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})`) }}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{title}</strong><Tag text={tone === 'danger' ? '紧急' : tone === 'warn' ? '注意' : tone === 'good' ? '良好' : '建议'} tone={tone} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{body}</div></div>;
 }
 function HealthMetric({ label, value, tone }: { label: string; value: string | number; tone: 'danger' | 'warn' | 'good' | 'info' }) {
   return <div className="ia-card" style={{ padding: 9 }}><Tag text={label} tone={tone} /><div className="ia-num" style={{ marginTop: 7, fontSize: 19 }}>{value}</div></div>;

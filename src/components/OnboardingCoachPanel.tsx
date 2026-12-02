@@ -1,6 +1,6 @@
 // V46 新手目标教练面板：告诉玩家下一步点哪里、做什么、为什么。
 
-import { Tag } from './ui';
+import { Tag, sideRule } from './ui';
 import type { CoachStepStatus, OnboardingCoachPlan } from '../gameplay/onboardingCoach';
 import type { TurnRiskTone } from '../gameplay/turnRiskCenter';
 import { createScopedTranslator } from '../i18n/scoped';
@@ -38,7 +38,7 @@ export default function OnboardingCoachPanel({ plan, jumpToTab }: { plan: Onboar
     </button>
 
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
-      {plan.steps.slice(0, 6).map((s) => <button key={s.id} className="ia-card" onClick={() => jumpToTab?.(s.tab)} disabled={!jumpToTab} style={{ padding: 10, textAlign: 'left', cursor: jumpToTab ? 'pointer' : 'default', borderLeft: `3px solid ${toneBorder(s.tone)}` }}>
+      {plan.steps.slice(0, 6).map((s) => <button key={s.id} className="ia-card" onClick={() => jumpToTab?.(s.tab)} disabled={!jumpToTab} style={{ padding: 10, textAlign: 'left', cursor: jumpToTab ? 'pointer' : 'default', borderLeft: sideRule(toneBorder(s.tone)) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, marginBottom: 5 }}>
           <strong style={{ fontSize: 12 }}>{s.title}</strong>
           <Tag text={t(statusText(s.status))} tone={tagTone(s.tone)} />

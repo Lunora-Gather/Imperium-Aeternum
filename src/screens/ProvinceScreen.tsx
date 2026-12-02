@@ -261,5 +261,5 @@ function Bar({ value, max = 100, kind = 'neutral', label = '进度' }: { value: 
   let c = 'var(--bar-good)';
   if (kind === 'high') c = pct >= 60 ? 'var(--bar-good)' : pct >= 30 ? 'var(--bar-warn)' : 'var(--bar-bad)';
   else if (kind === 'low') c = pct <= 30 ? 'var(--bar-good)' : pct <= 60 ? 'var(--bar-warn)' : 'var(--bar-bad)';
-  return <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.max(0, Math.min(max, value))} style={{ background: 'var(--bg-inset)', borderRadius: 3, height: 7, overflow: 'hidden' }}><div style={{ width: `${pct}%`, height: '100%', background: c, transition: 'width 0.25s' }} /></div>;
+  return <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.max(0, Math.min(max, value))} style={{ background: 'var(--meter-track)', borderRadius: 3, height: 'var(--meter-height)', overflow: 'hidden' }}><div style={{ width: `${pct}%`, height: '100%', background: c, transition: 'width 0.25s' }} /></div>;
 }

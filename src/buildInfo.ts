@@ -1,1 +1,1 @@
-export const BUILD_MARK = '1.2.1';
+export const BUILD_MARK = '1.2.2';

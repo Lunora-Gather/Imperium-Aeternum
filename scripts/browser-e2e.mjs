@@ -348,15 +348,27 @@ try {
       await browser.waitFor(`(${budget}) > ${initialBudget}`, 'Changing taxes did not update this year’s budget');
       assert(await browser.evaluate(clickButton('-5%')), 'Could not restore the initial tax rate');
       await browser.waitFor(`(${budget}) === ${initialBudget}`, 'Restoring taxes did not restore the budget');
+      const raiseTax = "document.querySelector('.ia-tax-actions button:last-child')";
+      for (let expected = 20; expected <= 50; expected += 5) {
+        await browser.evaluate(`${raiseTax}.click()`);
+        await browser.waitFor(`document.querySelector('[role="progressbar"][aria-label="税率"]')?.getAttribute('aria-valuenow') === '${expected}'`, 'Tax buttons did not reach ' + expected + '%');
+      }
+      assert(await browser.evaluate(`${raiseTax}.disabled`), 'Tax increase stayed available at 50%');
+      await browser.evaluate(clickButton('重置 15%'));
       const navButton = `document.querySelector('[data-navigation-tab="economy"]')`;
       assert(await browser.evaluate(key(navButton, { key: ' ', code: 'Space' })), 'Space on a navigation button was intercepted');
       assert(await browser.evaluate(key('document.body', { key: ' ', code: 'Space', repeat: true })), 'Holding Space advanced another year');
       assert(await browser.evaluate(key('document.body', { key: 'ArrowRight', metaKey: true })), 'A system shortcut changed the tax rate');
-      assert(await browser.evaluate(`(() => { const button = document.querySelector('button[aria-label="新手帮助"]'); button?.click(); return !!button; })()`), 'Help control was missing');
+      assert(await browser.evaluate(`(() => { const button = document.querySelector('button[aria-label="新手帮助"]'); button?.focus(); button?.click(); return !!button; })()`), 'Help control was missing');
       await browser.waitFor(`!!document.querySelector('.ia-help-card[role="dialog"]')`, 'Help did not open on economy screen');
+      const help = "document.querySelector('.ia-help-card')";
+      await browser.waitFor(`${help}?.querySelector('.ia-modal-close') === document.activeElement`, 'Help did not focus its close button');
+      await browser.evaluate(key('document.activeElement', { key: 'Tab', shiftKey: true }));
+      assert(await browser.evaluate(`document.activeElement === ${help}.querySelector('.ia-help-actions button:last-child')`), 'Shift+Tab escaped help');
       assert(await browser.evaluate(key('document.activeElement', { key: 'ArrowRight' })), 'Economy page handled a key behind the dialog');
       await browser.evaluate(key('document.body', { key: 'Escape' }));
       await browser.waitFor(`!document.querySelector('.ia-help-card[role="dialog"]')`, 'Could not resume economy screen');
+      assert(await browser.evaluate(`document.activeElement?.getAttribute('aria-label') === '新手帮助'`), 'Closing help did not restore focus');
     }
     const layout = await browser.evaluate(screenLayoutAudit());
     assert(layout, `Screen layout for ${tabId} could not be measured`);
@@ -569,11 +581,16 @@ try {
   const mobile = await browser.evaluate(`(() => ({
     statusHidden: getComputedStyle(document.querySelector('.ia-status-panel')).display === 'none',
     briefTop: document.querySelector('.ia-dash-priority-grid').getBoundingClientRect().top,
+    navRight: document.querySelector('.ia-main-nav').getBoundingClientRect().right,
+    directoryLeft: document.querySelector('.ia-mobile-nav-trigger').getBoundingClientRect().left,
+    mainInset: document.querySelector('main').getBoundingClientRect().left,
     minTabHeight: Math.min(...[...document.querySelectorAll('[data-navigation-tab]')].map((item) => item.getBoundingClientRect().height)),
     viewportHeight: innerHeight,
   }))()`);
   assert(mobile.statusHidden, 'Secondary status cards should be hidden on a 390px viewport');
   assert(mobile.briefTop < mobile.viewportHeight, `Turn brief begins below the mobile fold (${mobile.briefTop}px)`);
+  assert(mobile.mainInset >= 12, 'Mobile content touches the edge of the viewport');
+  assert(mobile.navRight <= mobile.directoryLeft + 1, 'Mobile page directory overlaps the scrolling tabs');
   assert(mobile.minTabHeight >= 32, `Mobile navigation touch target is too short (${mobile.minTabHeight}px)`);
   assert(await browser.evaluate(clickButton('全部页面')), 'Mobile page directory trigger was not found');
   await browser.waitFor(`!!document.querySelector('#mobile-page-navigation')`, 'Mobile page directory did not open');

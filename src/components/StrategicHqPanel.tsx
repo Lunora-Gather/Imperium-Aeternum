@@ -1,7 +1,7 @@
 // V40 帝国总参面板：Dashboard 2.0 的首屏决策卡片。
 // 只负责展示，不计算策略；策略由 gameplay/strategicHq.ts 提供。
 
-import { Tag } from './ui';
+import { Tag, sideRule } from './ui';
 import type { StrategicHqPlan } from '../gameplay/strategicHq';
 import { createScopedTranslator } from '../i18n/scoped';
 import { dashboardCatalog } from '../i18n/catalogs/dashboard';
@@ -25,7 +25,7 @@ export default function StrategicHqPanel({ plan, jumpToPrimary }: { plan: Strate
       </div>
     </header>
 
-    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: `3px solid ${toneBorder(plan.risk)}` }}>
+    <div className="ia-card" style={{ padding: 12, marginBottom: 8, borderLeft: sideRule(toneBorder(plan.risk)) }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start', marginBottom: 6 }}>
         <div>
           <div style={{ fontSize: 10, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--text-mute)' }}>{plan.summaryView.kicker}</div>

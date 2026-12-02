@@ -2,6 +2,12 @@
 
 All notable player-facing changes are recorded here. Version numbers follow semantic versioning.
 
+## [1.2.2] - 2026-12-02
+
+- Softened scrollbars, progress meters and card accents across all four palettes. Aligned page gutters and panel spacing on wide and narrow screens.
+- Added keyboard focus handling and a close button to first-game help. Page navigation and language controls expose the current selection to assistive technology.
+- Fixed tax controls at the minimum and maximum rates after repeated adjustments.
+
 ## [1.2.1] - 2026-12-02
 
 - Recalculate the projected operating balance after player orders, including tax changes during civil war. The annual report retains the settled figures.

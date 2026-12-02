@@ -8,7 +8,7 @@ import { POLICIES } from '../data/policies';
 import { GOVERNMENTS } from '../data/governments';
 import { LAWS, LAWS_BY_CATEGORY, LAW_CATEGORY_LABEL } from '../data/laws';
 import type { LawCategory } from '../data/laws';
-import { Panel, StatRow, Btn, Tag, Divider } from '../components/ui';
+import { Panel, StatRow, Btn, Tag, Divider, sideRule } from '../components/ui';
 import type { PolicyId } from '../data/policies';
 import { hasTech } from '../gameplay/actions';
 
@@ -135,8 +135,8 @@ export default function PoliticsScreen() {
 
 function Guide({ title, body, tone, onClick }: { title: string; body: string; tone: 'danger' | 'warn' | 'good' | 'info'; onClick?: () => void }) {
   const content = <><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><strong style={{ fontSize: 13 }}>{title}</strong><Tag text={tone === 'danger' ? '紧急' : tone === 'warn' ? '注意' : tone === 'good' ? '良好' : '建议'} tone={tone} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{body}</div></>;
-  if (onClick) return <button className="ia-card" onClick={onClick} style={{ padding: 10, textAlign: 'left', cursor: 'pointer', borderLeft: `3px solid var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})` }}>{content}</button>;
-  return <div className="ia-card" style={{ padding: 10, borderLeft: `3px solid var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})` }}>{content}</div>;
+  if (onClick) return <button className="ia-card" onClick={onClick} style={{ padding: 10, textAlign: 'left', cursor: 'pointer', borderLeft: sideRule(`var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})`) }}>{content}</button>;
+  return <div className="ia-card" style={{ padding: 10, borderLeft: sideRule(`var(--${tone === 'danger' ? 'war' : tone === 'warn' ? 'warn' : tone === 'good' ? 'good' : 'border'})`) }}>{content}</div>;
 }
 
 function PolicyCard({ title, desc, already, can, cost, actionCost, blocker, factionReaction, onClick }: { title: string; desc: string; already: boolean; can: boolean; cost: number; actionCost: number; blocker?: string | null; factionReaction: Record<string, number>; onClick: () => void }) {

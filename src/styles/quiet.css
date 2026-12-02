@@ -87,38 +87,6 @@
   padding: 12px 14px !important;
 }
 
-/* 杆图再收敛：像表格，不像仪表 */
-.ia-lever-panel {
-  background: transparent !important;
-  border-color: color-mix(in srgb, var(--border) 66%, transparent) !important;
-}
-
-.ia-lever-grid {
-  grid-template-columns: 1fr !important;
-}
-
-.ia-lever {
-  background: transparent !important;
-  border-color: color-mix(in srgb, var(--border) 44%, transparent) !important;
-}
-
-.ia-lever-head {
-  margin-bottom: 6px !important;
-}
-
-.ia-lever-track {
-  height: 9px !important;
-  background: color-mix(in srgb, var(--bg-inset) 62%, transparent) !important;
-}
-
-.ia-lever-fill {
-  opacity: .55 !important;
-}
-
-.ia-lever-foot {
-  display: none !important;
-}
-
 /* 国策焦点：底部细条，不抢视线 */
 .ia-focus-dock {
   background: color-mix(in srgb, var(--bg-panel) 72%, transparent) !important;

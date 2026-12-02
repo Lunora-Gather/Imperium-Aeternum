@@ -29,7 +29,7 @@ export default function MobileNavigationSheet({ activeTab, onSelect, onClose }: 
               <h3 className="ia-up">{t(group.group)}</h3>
               <div>
                 {group.tabs.map((tab) => (
-                  <button key={tab.id} type="button" className={activeTab === tab.id ? 'is-active' : ''} onClick={() => onSelect(tab.id)}>
+                  <button key={tab.id} type="button" aria-current={activeTab === tab.id ? 'page' : undefined} className={activeTab === tab.id ? 'is-active' : ''} onClick={() => onSelect(tab.id)}>
                     <span className="ia-tab-icon" aria-hidden="true">{tab.icon}</span>
                     <strong>{t(tab.label)}</strong>
                     {activeTab === tab.id && <em>{t('当前')}</em>}
