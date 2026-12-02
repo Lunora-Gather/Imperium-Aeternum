@@ -4,11 +4,11 @@ import { localizeReactTree } from '../i18n/reactTree';
 registerGovernanceTranslations();
 // Economy v3 — 经济判断：赤字、缺粮、税率、贸易风险先于操作
 import { reclamationBlocker } from '../gameplay/actions/provinceActions';
-import { grainOutlook } from '../gameplay/grainOutlook';
+import { economyOutlook } from '../gameplay/economyOutlook';
 import { useEffect } from 'react';
 import { useGameStore } from '../store/gameStore';
 import TradeRoutesPanel from '../components/TradeRoutesPanel';
-import { computeTax } from '../engine/formulas';
+import { taxIncomeAtRate } from '../engine/economy';
 import { provincesOf } from '../engine/init';
 import { Panel, Stat, Btn, Tag, Divider } from '../components/ui';
 
@@ -23,12 +23,9 @@ export default function EconomyScreen() {
 
   const riskyTrade = state.relations.filter((r) => r.from === player.id && r.treaty === 'trade' && r.relation < 0);
   const provs = provincesOf(player.id, state.provinces);
-  const grain = grainOutlook(state, player, provs);
-  const taxEff = (1 + player.tech.admin * 0.06) * (player.policyMods?.taxEffMod ?? 1);
-  const estTaxAt = (rate: number) => provs.reduce((s, p) => s + computeTax({ population: p.population, baseTaxRate: rate, taxEfficiency: taxEff, stability: player.government.stability, corruption: player.government.corruption, assimilation: p.assimilation }), 0);
-  const curTaxEst = Math.round(estTaxAt(player.taxRate));
-  const lowerTaxEst = Math.round(estTaxAt(Math.max(0, player.taxRate - 0.05)));
-  const higherTaxEst = Math.round(estTaxAt(Math.min(0.5, player.taxRate + 0.05)));
+  const { grain, net: projectedNet, tax: curTaxEst } = economyOutlook(state, player, provs);
+  const lowerTaxEst = Math.round(taxIncomeAtRate(player, provs, Math.max(0, player.taxRate - 0.05)));
+  const higherTaxEst = Math.round(taxIncomeAtRate(player, provs, Math.min(0.5, player.taxRate + 0.05)));
   const taxDeltaIfUp = higherTaxEst - curTaxEst;
   const taxDeltaIfDown = curTaxEst - lowerTaxEst;
 
@@ -51,7 +48,7 @@ export default function EconomyScreen() {
 
   const advice: { title: string; body: string; tone: 'danger' | 'warn' | 'good' | 'info' }[] = [];
   if (grain.tone !== 'good') advice.push({ title: grain.title, body: grain.detail, tone: grain.tone });
-  if (player.resources.gold < 0 || netIncome < -80) advice.push({ title: '止住赤字', body: '财政正在失血，优先调税、补贸易、压腐败或结束高成本战争。', tone: 'danger' });
+  if (player.resources.gold < 0 || projectedNet < -80) advice.push({ title: '止住赤字', body: '财政正在失血，优先调税、补贸易、压腐败或结束高成本战争。', tone: 'danger' });
   if (player.government.corruption > 55) advice.push({ title: '腐败拖累', body: '腐败会吞掉收入，政治页应优先推行降腐败法律或政策。', tone: 'warn' });
   if (taxPct > 30) advice.push({ title: '税率过高', body: '苛税短期增收，但会压低民心和稳定，不适合长期维持。', tone: 'warn' });
   if (riskyTrade.length > 0) advice.push({ title: '贸易依赖风险', body: `${riskyTrade.length} 条贸易关系恶化，收入可能折损。`, tone: 'warn' });
@@ -69,7 +66,7 @@ export default function EconomyScreen() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 130px), 1fr))', gap: 10, marginBottom: 12 }}>
           <Stat kind="core" accent="var(--gold)" label="国库" value={player.resources.gold} warn={player.resources.gold < 0} />
           <Stat kind="core" accent="var(--food)" label="粮食" value={player.resources.food} warn={player.resources.food < 0} />
-          <Stat kind="core" accent={netIncome >= 0 ? 'var(--good)' : 'var(--war)'} label="常规净收入" value={netIncome} warn={netIncome < 0} />
+          <Stat kind="core" accent={projectedNet >= 0 ? 'var(--good)' : 'var(--war)'} label="预计常规净收入" value={projectedNet} warn={projectedNet < 0} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 100px), 1fr))', gap: 10, marginBottom: 12 }}>
           <Stat label="木材" value={player.resources.wood} />

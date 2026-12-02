@@ -1,5 +1,4 @@
-import { grainOutlook } from './grainOutlook';
-import { operatingNet } from './reportFinances';
+import { economyOutlook } from './economyOutlook';
 // V43 经济与内政顾问：统一判断财政、粮食、补给、稳定、腐败和叛乱压力。
 // 纯函数，不改 GameState；供 Dashboard、内政页和 AI 后续复用。
 
@@ -50,19 +49,6 @@ function ownedProvinces(state: GameState, nationId: string): Province[] {
   return Object.values(state.provinces).filter((p) => p.ownerId === nationId);
 }
 
-function goldNet(state: GameState, nation: Nation): number {
-  if (state.lastReport?.nationId === nation.id) {
-    const r = state.lastReport;
-    return operatingNet(r);
-  }
-  const pop = ownedProvinces(state, nation.id).reduce((s, p) => s + p.population, 0);
-  const tax = pop * nation.taxRate * (nation.policyMods?.taxEffMod ?? 1);
-  const building = ownedProvinces(state, nation.id).reduce((s, p) => s + p.buildings.length * 4, 0);
-  const military = nation.army.reduce((s, a) => s + a.size, 0) * 0.035;
-  const corruption = nation.government.corruption * 0.8;
-  return tax + building - military - corruption;
-}
-
 function supplyPosture(nation: Nation): number {
   const armySize = nation.army.reduce((s, a) => s + a.size, 0);
   const need = Math.max(40, armySize * 0.035);
@@ -109,8 +95,7 @@ export function buildEconomyAdvisorPlan(state: GameState, nationId: string = sta
   }
 
   const provs = ownedProvinces(state, nationId);
-  const net = goldNet(state, nation);
-  const grain = grainOutlook(state, nation, provs);
+  const { net, grain } = economyOutlook(state, nation, provs);
   const food = grain.net;
   const supply = supplyPosture(nation);
   const unrestCount = provs.filter((p) => p.rebellionRisk > 65 || p.unrest > 55).length;

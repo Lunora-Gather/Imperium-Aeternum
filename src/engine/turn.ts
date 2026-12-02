@@ -6,7 +6,7 @@ import type { GameState, Nation, TurnReport, Province } from '../types/game';
 import { clamp } from '../utils/math';
 import { mulberry32 } from '../utils/random';
 import { provincesOf } from './init';
-import { applyEconomyResult, settleEconomyPure } from './economy';
+import { applyEconomyResult, operatingAccounts, settleEconomyPure } from './economy';
 import { settlePopulation } from './population';
 import { applyLawPerTurnEffectFinals, lawPerTurnEffectsPure, overExtensionPenalty, settlePoliticsPure } from './politics';
 import { applySettleWarsResult, settleWarsPure, type SettleWarsPureResult } from './military';
@@ -105,8 +105,7 @@ function buildReport(
   return {
     turn: state.turn,
     nationId: nation.id,
-    income: { tax: Math.round(econ.taxIncome), trade: Math.round(econ.tradeIncome), building: Math.round(econ.buildingIncome) },
-    expense: { military: Math.round(econ.militaryExpense), corruption: Math.round(econ.corruptionLoss) },
+    ...operatingAccounts(econ),
     ...(econ.economicReturns && { economicReturns: econ.economicReturns }),
     ...yearEndChanges(prev, state, nation.id, provs),
     popDelta: Math.round(pop.totalGrowth),

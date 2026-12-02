@@ -1,4 +1,4 @@
-import { grainOutlook } from './grainOutlook';
+import { economyOutlook } from './economyOutlook';
 import { operatingNet } from './reportFinances';
 // V27 下一回合预演：在玩家按下“下一回合”前，给出安全性、可能变化和保存建议。
 // 纯函数，不改 GameState，不预测随机事件结果，只基于当前状态做风险预判。
@@ -74,15 +74,14 @@ function buildSignals(state: GameState, readiness: ReadinessReport, player?: Nat
 
 function likelyChanges(state: GameState, player?: Nation, provinces: Province[] = []): TurnPreviewItem[] {
   const items: TurnPreviewItem[] = [];
-  const net = netOf(state);
   const last = state.lastReport;
   const wars = player ? state.wars.filter((w) => w.attackerId === player.id || w.defenderId === player.id) : [];
   const unrest = provinces.filter((p) => p.rebellionRisk > 65 || p.unrest > 55 || p.loyalty < 35);
 
   if (!last) items.push({ id: 'first-report', title: '将生成首份年报', body: '推进后会第一次形成财政、粮食、社会和天下大势报告。', tone: 'info', tab: 'report' });
-  if (net !== null && net < 0) items.push({ id: 'gold-drop', title: '国库可能继续下降', body: `上年净收入 ${n(net)}，若不先处理经济，下一年仍可能失血。`, tone: net < -30 ? 'danger' : 'warn', tab: 'economy' });
   if (player) {
-    const grain = grainOutlook(state, player, provinces);
+    const { net, grain } = economyOutlook(state, player, provinces);
+    if (net < 0) items.push({ id: 'gold-drop', title: '预计常规收支为负', body: '可在经济页调整税率，或减少军费支出。', tone: net < -30 ? 'danger' : 'warn', tab: 'economy' });
     if (grain.tone !== 'good') items.push({ id: 'food-drop', title: grain.title, body: grain.detail, tone: grain.tone, tab: 'economy' });
   }
   if (player && player.government.stability < 40) items.push({ id: 'stability-risk', title: '低安定会放大事件风险', body: `当前安定 ${n(player.government.stability)}，连续推进可能让事件和地方风险更难控。`, tone: player.government.stability < 30 ? 'danger' : 'warn', tab: 'politics' });

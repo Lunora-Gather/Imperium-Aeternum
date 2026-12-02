@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../../engine/init';
+import { processTurn } from '../../engine/turn';
+import { setTaxRateAction } from '../actions/domesticActions';
+import { operatingNet } from '../reportFinances';
 import { buildEconomyAdvisorPlan } from '../economyAdvisor';
 
 describe('economy advisor', () => {
@@ -47,6 +50,20 @@ describe('economy advisor', () => {
     expect(plan.recommendations.map((r) => r.id)).toContain('build_farm');
     expect(plan.metrics.find((m) => m.id === 'gold')?.tone).toBe('danger');
     expect(plan.metrics.find((m) => m.id === 'food')?.tone).toBe('danger');
+  });
+
+  it('updates the opening and next-year budget after tax decisions and reconciles them with the report', () => {
+    const opening = createInitialState();
+    for (const state of [opening, processTurn(opening).state]) {
+      const budgets = [0, 0.15, 0.5].map(rate => {
+        const { state: adjusted } = setTaxRateAction(state, rate);
+        const budget = buildEconomyAdvisorPlan(adjusted).netGold;
+        expect(budget).toBe(operatingNet(processTurn(adjusted).report));
+        return budget;
+      });
+      expect(budgets[0]).toBeLessThan(budgets[1]);
+      expect(budgets[1]).toBeLessThan(budgets[2]);
+    }
   });
 
   it('warns about unrest provinces', () => {

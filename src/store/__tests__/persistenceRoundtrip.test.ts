@@ -242,6 +242,25 @@ describe('persistence roundtrip', () => {
     }
   });
 
+  it('keeps a previous campaign’s autosave while a new campaign reaches its tenth settlement', () => {
+    const game = useGameStore.getState();
+    game.newGame();
+    game.setTaxRate(0.21);
+    expect(game.save().ok).toBe(true);
+    const original = storedSlotRaw(0);
+    game.backToMenu();
+    game.newGame();
+    game.setTaxRate(0.28);
+    useGameStore.setState({ state: { ...useGameStore.getState().state, turn: 9 } });
+    expect(game.nextTurn()?.turn).toBe(10);
+    expect(useGameStore.getState().state.victory.type).toBeNull();
+    expect(storedSlotRaw(0)).toBe(original);
+    expect(game.saveToSlot(1).ok).toBe(true);
+    expect(game.loadFromSlot(1)).toBe(true);
+    expect(useGameStore.getState().state.turn).toBe(10);
+    expect(storedSlotRaw(0)).toBe(original);
+  });
+
   it('preserves the last playable checkpoint on a periodic save turn that ends in defeat', () => {
     const state = createInitialState();
     expect(saveGameToSlot(state, 0).ok).toBe(true);

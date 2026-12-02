@@ -341,6 +341,13 @@ try {
       assert(await browser.evaluate(`(${builtFarms}) === ${count + 1}`), 'The farm was built twice');
     }
     if (tabId === 'economy') {
+      const budget = `Number([...document.querySelectorAll('.ia-card--raised')].find(card => card.querySelector('.ia-up')?.textContent === '预计常规净收入')?.querySelector('.ia-num')?.textContent)`;
+      await browser.waitFor(`Number.isFinite(${budget})`, 'Opening economy forecast was missing');
+      const initialBudget = await browser.evaluate(budget);
+      assert(await browser.evaluate(clickButton('+5%')), 'Could not raise taxes in the opening year');
+      await browser.waitFor(`(${budget}) > ${initialBudget}`, 'Changing taxes did not update this year’s budget');
+      assert(await browser.evaluate(clickButton('-5%')), 'Could not restore the initial tax rate');
+      await browser.waitFor(`(${budget}) === ${initialBudget}`, 'Restoring taxes did not restore the budget');
       const navButton = `document.querySelector('[data-navigation-tab="economy"]')`;
       assert(await browser.evaluate(key(navButton, { key: ' ', code: 'Space' })), 'Space on a navigation button was intercepted');
       assert(await browser.evaluate(key('document.body', { key: ' ', code: 'Space', repeat: true })), 'Holding Space advanced another year');

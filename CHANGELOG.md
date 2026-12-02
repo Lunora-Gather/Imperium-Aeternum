@@ -2,6 +2,11 @@
 
 All notable player-facing changes are recorded here. Version numbers follow semantic versioning.
 
+## [1.2.1] - 2026-12-02
+
+- Recalculate the projected operating balance after player orders, including tax changes during civil war. The annual report retains the settled figures.
+- Preserve an existing campaign’s autosave when a different campaign reaches a periodic save, victory, or legacy play.
+
 ## [1.2.0] - 2026-11-27
 
 - Connected generated campaigns to local and foreign markets. Trade missions now require operating routes, and annual reports show actual shipments and first-harvest gains.

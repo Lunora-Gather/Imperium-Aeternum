@@ -38,6 +38,22 @@ export interface EconomyResult {
   ironProduced: number;
 }
 
+export function operatingAccounts(result: EconomyResult) {
+  return {
+    income: { tax: Math.round(result.taxIncome), trade: Math.round(result.tradeIncome), building: Math.round(result.buildingIncome) },
+    expense: { military: Math.round(result.militaryExpense), corruption: Math.round(result.corruptionLoss) },
+  };
+}
+
+export function taxIncomeAtRate(nation: Nation, provinces: Province[], rate: number): number {
+  const taxEfficiency = (1 + nation.tech.admin * 0.06) * (nation.policyMods?.taxEffMod ?? 1);
+  const total = provinces.reduce((sum, p) => sum + computeTax({
+    population: p.population, baseTaxRate: rate, taxEfficiency,
+    stability: nation.government.stability, corruption: nation.government.corruption, assimilation: p.assimilation,
+  }), 0);
+  return nation.civilWar?.active ? total * 0.7 : total;
+}
+
 export interface BuildingYieldTotals {
   gold: number;
   food: number;
@@ -97,12 +113,12 @@ export interface EconomyPartial extends EconomyResult {
   };
 }
 export function settleEconomyPure(nation: Nation, state: GameState, provs = provincesOf(nation.id, state.provinces), relations = state.relations): EconomyPartial {
-  let taxIncome = 0, foodProduced = 0;
+  let foodProduced = 0;
   let wood = 0, iron = 0, scholars = 0;
   let dInfluence = 0;
 
   const harvests: EconomicReturns['harvests'] = [];
-  const taxEff = (1 + nation.tech.admin * 0.06) * (nation.policyMods?.taxEffMod ?? 1);
+  const taxIncome = taxIncomeAtRate(nation, provs, nation.taxRate);
 
   for (const p of provs) {
     const peasants = p.classes.find((c) => c.classId === 'peasants')?.count ?? 0;
@@ -118,13 +134,6 @@ export function settleEconomyPure(nation: Nation, state: GameState, provs = prov
       const gain = harvest - computeFood({ ...field, agriBase: p.priorAgriBase });
       harvests.push({ provinceId: p.id, food: gain * (nation.policyMods?.foodOutputMod ?? 1) });
     }
-    taxIncome += computeTax({
-      population: p.population, baseTaxRate: nation.taxRate,
-      taxEfficiency: taxEff,
-      stability: nation.government.stability,
-      corruption: nation.government.corruption,
-      assimilation: p.assimilation,
-    });
     wood += p.baseResources.wood ?? 0;
     iron += p.baseResources.iron ?? 0;
   }
@@ -135,7 +144,6 @@ export function settleEconomyPure(nation: Nation, state: GameState, provs = prov
   iron += buildingYields.iron;
   dInfluence += buildingYields.influence;
 
-  if (nation.civilWar?.active) taxIncome *= 0.7;
   const corruptionLoss = computeCorruptionLoss(taxIncome, nation.government.corruption);
   const netTax = taxIncome - corruptionLoss;
   const cm = nationalCharacterMods(nation.activeCharacterBonuses);

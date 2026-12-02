@@ -79,12 +79,14 @@ describe('turn preview', () => {
 
     const preview = buildTurnPreview(state);
 
-    expect(preview.likelyChanges.map(x => x.id)).toContain('gold-drop');
+    expect(preview.signals.find(x => x.id === 'net')?.value).toBe('-55');
+    expect(preview.likelyChanges.map(x => x.id)).not.toContain('gold-drop');
     expect(preview.likelyChanges.map(x => x.id)).not.toContain('food-drop');
 
     const player = state.nations[state.playerNationId];
     player.army[0].size = 20_000;
     player.resources.food = 100_000;
+    expect(buildTurnPreview(state).likelyChanges.find(x => x.id === 'gold-drop')).toMatchObject({ tone: 'danger' });
     expect(buildTurnPreview(state).likelyChanges.find(x => x.id === 'food-drop')).toMatchObject({ tone: 'warn', tab: 'economy' });
     player.resources.food = 0;
     expect(buildTurnPreview(state).likelyChanges.find(x => x.id === 'food-drop')).toMatchObject({ tone: 'danger' });

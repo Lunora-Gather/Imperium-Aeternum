@@ -1,8 +1,14 @@
-import { settleEconomyPure } from '../engine/economy';
+import { operatingNet } from './reportFinances';
+import { operatingAccounts, settleEconomyPure, type EconomyResult } from '../engine/economy';
 import type { GameState, Nation, Province } from '../types/game';
 
-export function grainOutlook(state: GameState, nation: Nation, provinces?: Province[]) {
-  const { grain } = settleEconomyPure(nation, state, provinces);
+export function economyOutlook(state: GameState, nation: Nation, provinces: Province[]) {
+  const settlement = settleEconomyPure(nation, state, provinces);
+  const accounts = operatingAccounts(settlement);
+  return { net: operatingNet(accounts), tax: accounts.income.tax, grain: describeGrain(settlement.grain) };
+}
+
+function describeGrain(grain: EconomyResult['grain']) {
   if (grain.shortageExpected) return { ...grain, tone: 'danger' as const, title: '预计口粮不足',
     detail: '按当前收支结算，余粮将低于人口所需，影响各阶层满意度。' };
   if (grain.net < 0) return { ...grain, tone: 'warn' as const, title: '本年需动用粮储',

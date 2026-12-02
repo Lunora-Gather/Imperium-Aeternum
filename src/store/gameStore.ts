@@ -109,6 +109,14 @@ function saveLocalSlot(get: () => GameStore, slot: number, successLabel?: string
   return result;
 }
 
+function autoSaveCampaign(get: () => GameStore) {
+  if (autoVersion !== null && !ownsAutoSlot) {
+    log(get, '已保留原自动档，请在存档页保存当前战役。');
+    return;
+  }
+  saveLocalSlot(get, 0, undefined, { stored: autoVersion });
+}
+
 function restoreLocalSlot(get: () => GameStore, set: StoreSet, slot?: number, expectedStored?: string | null): boolean {
   if (useSharedWorldSessionStore.getState().session && pendingSharedOrders() > 0) {
     log(get, '共享操作正在提交，请等待确认后再读档。');
@@ -311,7 +319,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     result.notes.forEach((note) => log(get, note));
     log(get, `进入第 ${result.state.turn + 1} 年`);
     if (result.state.victory.type?.startsWith('win') || (!result.state.victory.type && result.state.turn > 0 && result.state.turn % 10 === 0)) {
-      saveLocalSlot(get, 0, undefined, { stored: autoVersion });
+      autoSaveCampaign(get);
     }
     return result.report;
   },
@@ -321,7 +329,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = prepareGameState({ ...current, victory: { type: null }, legacyMode: true });
     set({ state, justProcessedTurn: false });
     log(get, '已进入传世经营，不再重复判定胜利');
-    saveLocalSlot(get, 0, undefined, { stored: autoVersion });
+    autoSaveCampaign(get);
     return true;
   },
   clearTurnFlag: () => set({ justProcessedTurn: false }),

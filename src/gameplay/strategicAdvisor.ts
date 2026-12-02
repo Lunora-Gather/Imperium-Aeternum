@@ -1,4 +1,4 @@
-import { grainOutlook } from './grainOutlook';
+import { economyOutlook } from './economyOutlook';
 import { operatingNet } from './reportFinances';
 // Strategic Advisor v1 — 帝国总参谋部
 // 统一分析财政、粮食、战争、地方、外交、科技、派系和国运阶段。
@@ -39,22 +39,25 @@ function provsOf(state: GameState, nationId: string): Province[] { return Object
 function netOf(r?: TurnReport | null): number { return r ? operatingNet(r) : 0; }
 function armySize(n?: Nation): number { return n ? n.army.reduce((s, a) => s + a.size, 0) : 0; }
 function avg(xs: number[]): number { return xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0; }
-function trend(xs: number[]): number { const n = Math.min(5, xs.length); if (n < 2) return 0; const a = avg(xs.slice(-n)); const b = avg(xs.slice(Math.max(0, xs.length - n * 2), xs.length - n)); return a - b; }
+function trend(xs: number[]): number {
+  const span = Math.min(5, Math.floor(xs.length / 2));
+  if (span === 0) return 0;
+  return avg(xs.slice(-span)) - avg(xs.slice(-2 * span, -span));
+}
 
 function add(list: StrategicItem[], item: StrategicItem): void {
   if (list.some((x) => x.title === item.title)) return;
   list.push(item);
 }
 
-function scoreState(player: Nation, provs: Province[], state: GameState): number {
-  const lastNet = netOf(state.lastReport);
+function scoreState(player: Nation, provs: Province[], state: GameState, projectedNet: number): number {
   const avgUnrest = avg(provs.map((p) => p.unrest));
   const avgLoyalty = avg(provs.map((p) => p.loyalty));
   const wars = state.wars.filter((w) => w.attackerId === player.id || w.defenderId === player.id).length;
   let score = 62;
   score += clamp(player.resources.gold / 18, -18, 18);
   score += clamp(player.resources.food / 25, -14, 14);
-  score += clamp(lastNet / 18, -14, 14);
+  score += clamp(projectedNet / 18, -14, 14);
   score += (player.government.stability - 50) * 0.28;
   score += (player.government.legitimacy - 50) * 0.18;
   score += (avgLoyalty - 50) * 0.12;
@@ -108,8 +111,7 @@ export function buildStrategicBrief(state: GameState): StrategicBrief {
   }
 
   const provs = provsOf(state, player.id);
-  const last = state.lastReport;
-  const net = netOf(last);
+  const { net, grain } = economyOutlook(state, player, provs);
   const atWars = state.wars.filter((w) => w.attackerId === player.id || w.defenderId === player.id);
   const highRiskProvs = provs.filter((p) => p.rebellionRisk > 65 || p.unrest > 55 || p.loyalty < 35).sort((a, b) => (b.rebellionRisk + b.unrest + Math.max(0, 50 - b.loyalty)) - (a.rebellionRisk + a.unrest + Math.max(0, 50 - a.loyalty)));
   const lowFaction = [...player.factions].sort((a, b) => a.satisfaction - b.satisfaction)[0];
@@ -117,7 +119,6 @@ export function buildStrategicBrief(state: GameState): StrategicBrief {
   const threats = externalThreats(state, player);
   const techGap = weakestTech(player);
   const goldTrend = trend(state.history.map(netOf));
-  const grain = grainOutlook(state, player, provs);
   const urgent: StrategicItem[] = [];
   const opportunities: StrategicItem[] = [];
   const risks: string[] = [];
@@ -160,7 +161,7 @@ export function buildStrategicBrief(state: GameState): StrategicBrief {
   urgent.sort((a, b) => b.level - a.level);
   opportunities.sort((a, b) => b.level - a.level);
 
-  const score = scoreState(player, provs, state);
+  const score = scoreState(player, provs, state, net);
   let phase = '均衡经营';
   let doctrine = '稳中求进';
   let doctrineBody = '没有单点崩盘风险，优先把资源转化为科技、建筑、贸易和国运目标。';
