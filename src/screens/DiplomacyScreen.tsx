@@ -5,6 +5,7 @@ registerGovernanceTranslations();
 // Diplomacy v31 — 国家风格画像 + AI 意图透明化
 import { useEffect, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
+import { isAccordActive } from '../engine/summits';
 import { findRelationExplicit } from '../engine/diplomacy';
 import { Panel, Stat, Btn, Tag, sideRule } from '../components/ui';
 import type { DiplomaticRelation, Nation } from '../types/game';
@@ -98,8 +99,12 @@ export default function DiplomacyScreen() {
   const graphSorted = rows.filter((x) => Math.abs(x.rel.relation) > 5).sort((a, b) => Math.abs(b.rel.relation) - Math.abs(a.rel.relation));
   const graphNodes = (graphExpanded ? graphSorted : graphSorted.slice(0, 8)).map((x) => ({ n: x.n, rel: x.rel }));
   let tradeCount = 0, allyCount = 0, warCount = 0;
-  for (const r of state.relations) if (r.from === pid) { if (r.treaty === 'trade') tradeCount++; else if (r.treaty === 'alliance') allyCount++; else if (r.treaty === 'war') warCount++; }
-  const accordCount = state.diplomaticAccords.filter((accord) => accord.expiresTurn >= state.turn && (accord.partyA === pid || accord.partyB === pid)).length;
+  for (const { rel } of rows) {
+    if (rel.treaty === 'trade') tradeCount++;
+    else if (rel.treaty === 'alliance') allyCount++;
+    else if (rel.treaty === 'war') warCount++;
+  }
+  const accordCount = state.diplomaticAccords.filter((accord) => (accord.partyA === pid || accord.partyB === pid) && isAccordActive(state, accord)).length;
 
   const intelBoard = buildDiplomaticIntelBoard(state, 4);
   const threats = [...rows].filter((x) => x.intel.riskScore >= 50 || x.rel.treaty === 'war').sort((a, b) => b.intel.riskScore - a.intel.riskScore).slice(0, 3);

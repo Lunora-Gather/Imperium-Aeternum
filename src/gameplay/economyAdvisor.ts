@@ -1,3 +1,4 @@
+import { clamp } from '../utils/math';
 import { economyOutlook } from './economyOutlook';
 // V43 经济与内政顾问：统一判断财政、粮食、补给、稳定、腐败和叛乱压力。
 // 纯函数，不改 GameState；供 Dashboard、内政页和 AI 后续复用。
@@ -37,9 +38,6 @@ export interface EconomyAdvisorPlan {
   recommendations: EconomyAdvisorRecommendation[];
 }
 
-function clamp(v: number, min = 0, max = 100): number {
-  return Math.max(min, Math.min(max, v));
-}
 
 function n(v: number): number {
   return Math.round(v);

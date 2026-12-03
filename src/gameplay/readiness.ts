@@ -1,6 +1,7 @@
 // 回合前状态体检：给玩家一个明确的“能不能推进”，也给开发者一套轻量状态诊断。
 // 只读纯函数，不修改 GameState；适合总览 UI、测试和未来调试面板复用。
 
+import { clamp } from '../utils/math';
 import type { GameState, Nation, Province } from '../types/game';
 import { isValidProvinceOwner } from './stateOwnership';
 
@@ -29,9 +30,6 @@ export interface ReadinessReport {
 
 type StateWithAmbition = GameState & { ambitionMeta?: { playerNationId?: string; worldProvinces?: number } };
 
-function clamp(v: number, min = 0, max = 100): number {
-  return Math.max(min, Math.min(max, v));
-}
 
 function n(v: number): number {
   return Math.round(v);

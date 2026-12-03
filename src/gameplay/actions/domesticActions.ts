@@ -1,5 +1,6 @@
 import { BUILDINGS } from '../../data/buildings';
 import type { BuildingId, BuildingDef } from '../../data/buildings';
+import { canAfford, constructionCost, spend } from '../../engine/economy';
 import { instantResearchBlocker } from '../../engine/technology';
 import { TECH_BY_ID } from '../../data/technologies';
 import { allocateEntityId } from '../../utils/id';
@@ -27,10 +28,10 @@ export function appeaseFactionAction(state: GameState, factionId: string) {
   });
 }
 
-export function constructionBlocker(player: Nation, province: Province, definition: BuildingDef): string | null {
+export function constructionBlocker(player: Nation, province: Province, definition: BuildingDef, cost = constructionCost(player, definition)): string | null {
   if (!hasTech(player, definition.prereqTech)) return `缺少前置科技：${definition.prereqTech}`;
   if (definition.maxPerProvince > 0 && province.buildings.filter((b) => b.defId === definition.id).length >= definition.maxPerProvince) return '已达建造上限';
-  if (player.resources.gold < definition.costGold || player.resources.wood < definition.costWood || player.resources.iron < definition.costIron) return '建造资源不足';
+  if (!canAfford(player, cost.gold, cost.wood, cost.iron)) return '建造资源不足';
   if (player.resources.adminPt < definition.costAction) return `行动点不足（需 ${definition.costAction}）`;
   return null;
 }
@@ -40,12 +41,11 @@ export function buildAction(state: GameState, provinceId: string, buildingDefId:
     const province = working.provinces[provinceId];
     const definition = BUILDINGS[buildingDefId as BuildingId];
     if (!province || province.ownerId !== player.id || !definition) return failure('无法在该省建造');
-    const blocker = constructionBlocker(player, province, definition);
+    const cost = constructionCost(player, definition);
+    const blocker = constructionBlocker(player, province, definition, cost);
     if (blocker) return failure(blocker);
     player.resources.adminPt -= definition.costAction;
-    player.resources.gold -= definition.costGold;
-    player.resources.wood -= definition.costWood;
-    player.resources.iron -= definition.costIron;
+    spend(player, cost.gold, cost.wood, cost.iron);
     province.buildings.push({ id: allocateEntityId(working, 'building'), defId: definition.id, provinceId, level: 1 });
     return success(`在 ${province.name} 建造了 ${definition.name}`);
   });

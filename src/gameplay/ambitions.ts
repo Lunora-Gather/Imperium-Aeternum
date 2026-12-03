@@ -1,3 +1,4 @@
+import { relationsWithLivingPartners } from '../engine/init';
 // 动态国运目标：按剧本体量缩放胜利条件。
 // 解决：世界剧本/大国开局时，旧的“7省征服胜利、2000金经济胜利”过于固定。
 // V13：把进度同步从 UI wrapper 里抽成可复用函数，避免新局、读档、回合链顺序导致右侧目标条滞后。
@@ -26,7 +27,7 @@ function provinceCount(state: GameState, id: string): number {
 }
 
 function goodRelationCount(state: GameState, id: string): number {
-  return state.relations.filter((r) => r.from === id && r.relation >= 70 && r.treaty !== 'war').length;
+  return relationsWithLivingPartners(state, id).filter((r) => r.relation >= 70 && r.treaty !== 'war').length;
 }
 
 function atWarWithPlayer(state: GameState, id: string): boolean {

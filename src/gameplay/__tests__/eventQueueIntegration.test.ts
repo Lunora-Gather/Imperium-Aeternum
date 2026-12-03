@@ -16,7 +16,7 @@ describe('player event queue integration', () => {
 
     expect(pending.length).toBeGreaterThan(0);
     expect(result.report.events).toEqual(pending.map((entry) => entry.eventId));
-    expect(result.state.triggeredEvents.some((entry) => pending.some((queued) => queued.eventId === entry.eventId))).toBe(false);
+    expect(result.state.triggeredEvents.some((entry) => pending.some((queued) => queued.nationId === entry.nationId && queued.eventId === entry.eventId))).toBe(false);
     expect(result.state.pendingEvents.every((entry) => entry.nationId === before.playerNationId)).toBe(true);
   });
 
@@ -32,7 +32,8 @@ describe('player event queue integration', () => {
     const current = useGameStore.getState().state;
     const resolved = resolvePendingEventChoice(current, queued.nationId, queued.eventId, 0);
     expect(resolved.resolved).toBe(true);
-    expect(resolved.state.triggeredEvents.filter((entry) => entry.eventId === queued.eventId)).toHaveLength(1);
+    expect(resolved.state.triggeredEvents.filter((entry) => entry.nationId === queued.nationId && entry.eventId === queued.eventId)).toHaveLength(1);
+    expect(resolvePendingEventChoice(resolved.state, queued.nationId, queued.eventId, 0)).toMatchObject({ resolved: false, state: resolved.state });
     expect(resolved.state.pendingEvents.some((entry) => entry.nationId === queued.nationId && entry.eventId === queued.eventId)).toBe(false);
   });
 });

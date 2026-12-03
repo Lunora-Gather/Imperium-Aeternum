@@ -1,14 +1,14 @@
 // Imperium Aeternum — 经济系统 engine
 // 阶段 5b：完整实现 docs/reference/02-system-rules.md §9
 
-import type { EconomicReturns, GameState, Nation, Province } from '../types/game';
+import type { EconomicReturns, GrainContract, GameState, Nation, Province } from '../types/game';
 import {
   computeTax, computeCorruptionLoss, computeFood, computeTrade,
   agriTechModifier, computeSciPt,
 } from './formulas';
-import { provincesOf } from './init';
+import { provincesOf, relationsWithLivingPartners } from './init';
 import { BUILDINGS } from '../data/buildings';
-import type { BuildingId } from '../data/buildings';
+import type { BuildingDef, BuildingId } from '../data/buildings';
 import { operatingRoutes, routeAccessBlocker, tradeOffers, tradeRouteById } from './tradeNetwork';
 import { type TradeRouteDef, LENGTH_MOD } from '../data/trade-routes';
 import { nationalCharacterMods } from '../data/national-characters';
@@ -151,19 +151,19 @@ export function settleEconomyPure(nation: Nation, state: GameState, provs = prov
   const marketCount = provs.reduce((s, p) => s + p.buildings.filter((b) => b.defId === 'market').length, 0);
   let tradeDeals = 0;
   let tradeDepSafety = 1.0;
-  for (const r of relations) {
-    if (r.from !== nation.id || r.treaty !== 'trade') continue;
+  for (const r of relationsWithLivingPartners(state, nation.id, relations)) {
+    if (r.treaty !== 'trade') continue;
     tradeDeals++;
     if (r.relation < 0) tradeDepSafety = Math.min(tradeDepSafety, 1 - r.tradeDep / 200);
   }
-  const tradeMod = cm.tradeMod ?? 1;
+  const govDef = GOVERNMENTS[nation.government.type as GovernmentId];
+  const tradeMod = (cm.tradeMod ?? 1) * (govDef?.perTurn?.tradeMod ?? 1);
   const baseTrade = 80 + nation.tech.admin * 20;
   let tradeIncome = computeTrade({
     baseTrade, marketCount, tradeDealCount: tradeDeals,
     tradeMod, tradeDepSafety: Math.max(0.5, tradeDepSafety),
   });
 
-  const govDef = GOVERNMENTS[nation.government.type as GovernmentId];
   const shipments: EconomicReturns['routes'] = [];
   const armySize = nation.army.reduce((s, a) => s + a.size, 0);
   const milCostMult = nation.tier === 'D' ? 0.25 : 0.5;
@@ -200,7 +200,7 @@ export function settleEconomyPure(nation: Nation, state: GameState, provs = prov
   if (agreement) {
     const partner = state.nations[agreement.partnerId];
     const atWar = relations.some(r => r.from === nation.id && r.to === agreement.partnerId && r.treaty === 'war');
-    const trading = partner && !partner.defeated && !atWar;
+    const trading = validGrainContract(agreement) && partner && partner.id !== nation.id && !partner.defeated && !atWar;
     const available = Math.max(0, Math.floor(nation.resources.food + receipts - foodConsumed - exports));
     const delivered = trading ? Math.min(available, agreement.quantity) : 0;
     contract = { partnerId: agreement.partnerId, food: -delivered, gold: 2 * delivered,
@@ -287,6 +287,20 @@ export function routeYieldEstimate(routeId: string, nation?: Nation) {
   if (!def) return { gold: 0, influence: 0, food: 0 };
   const yields = tradeRouteYield(def, nation);
   return { ...yields, gold: Math.round(yields.gold) };
+}
+
+export function validGrainContract(contract: GrainContract): boolean {
+  return Number.isSafeInteger(contract.quantity) && contract.quantity > 0
+    && Number.isInteger(contract.yearsLeft) && contract.yearsLeft >= 1 && contract.yearsLeft <= 3;
+}
+
+export function constructionCost(nation: Nation, building: BuildingDef) {
+  const rate = building.id === 'market' ? nationalCharacterMods(nation.activeCharacterBonuses).marketCostMod ?? 1 : 1;
+  return {
+    gold: Math.round(building.costGold * rate),
+    wood: Math.round(building.costWood * rate),
+    iron: Math.round(building.costIron * rate),
+  };
 }
 
 export function canAfford(nation: Nation, gold: number, wood = 0, iron = 0): boolean {

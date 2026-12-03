@@ -171,6 +171,12 @@ function agendaFactors(
   }
 }
 
+export function isAccordActive(state: GameState, accord: DiplomaticAccord): boolean {
+  const left = state.nations[accord.partyA];
+  const right = state.nations[accord.partyB];
+  return accord.expiresTurn >= state.turn && !!left && !left.defeated && !!right && !right.defeated;
+}
+
 export function getActiveAccord(
   state: GameState,
   left: string,
@@ -179,7 +185,7 @@ export function getActiveAccord(
 ): DiplomaticAccord | undefined {
   return state.diplomaticAccords.find((accord) =>
     pairMatches(accord.partyA, accord.partyB, left, right)
-    && accord.expiresTurn >= state.turn
+    && isAccordActive(state, accord)
     && (!agenda || accord.agenda === agenda),
   );
 }

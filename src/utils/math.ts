@@ -1,7 +1,7 @@
 // Imperium Aeternum — 数学工具
 // FROZEN v1（阶段 4）
 
-export function clamp(v: number, min: number, max: number): number {
+export function clamp(v: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, v));
 }
 

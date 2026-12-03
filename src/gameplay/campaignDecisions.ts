@@ -1,6 +1,7 @@
 import type { GameState, PendingDecision, Nation } from '../types/game';
 import { allocateEntityId } from '../utils/id';
 import { addChronicle } from '../engine/chronicle';
+import { peacefulRelationPair } from '../engine/diplomacy';
 import { EVENT_BY_ID } from '../data/events';
 import { RENEWAL_EVENT, renewBorderPact, renewalBlocker } from './borderPact';
 import { recordDiplomaticIncident } from './diplomaticMemory';
@@ -49,15 +50,15 @@ export function offerGrainBudget(state: GameState) {
 export function decisionBlocker(state: GameState, pending: PendingDecision, option: number): string | null {
   if (pending.eventId === RENEWAL_EVENT && option === 0) return renewalBlocker(state, pending);
   const needsPartner = option === 0 && (pending.eventId === 'evt_eastern_envoy' || pending.eventId === 'evt_grain_budget');
-  if (needsPartner && (!pending.partnerId || !state.nations[pending.partnerId] || state.nations[pending.partnerId].defeated ||
-    state.relations.some(r => r.from === pending.nationId && r.to === pending.partnerId && r.treaty === 'war'))) return '提议已失效';
+  if (needsPartner && (!pending.partnerId || !peacefulRelationPair(state, pending.nationId, pending.partnerId))) return '提议已失效';
   if (pending.eventId !== 'evt_grain_budget' || option === 2) return null;
   const nation = state.nations[pending.nationId];
-  if (!nation || !pending.works) return '提议已失效';
-  if (option === 0) return null;
-  const place = state.provinces[pending.works.provinceId];
-  if (place?.ownerId !== nation.id || place.agriBase >= 12) return '提议已失效';
-  return nation.resources.gold < pending.works.price ? '金不足' : null;
+  const works = pending.works;
+  if (!nation || !works) return '提议已失效';
+  if (option === 0) return Number.isSafeInteger(works.quantity) && works.quantity > 0 ? null : '提议已失效';
+  const place = state.provinces[works.provinceId];
+  if (!Number.isSafeInteger(works.price) || works.price <= 0 || place?.ownerId !== nation.id || place.terrain === 'ocean' || place.agriBase >= 12) return '提议已失效';
+  return nation.resources.gold < works.price ? '金不足' : null;
 }
 
 export function settleCampaignDecision(state: GameState, pending: PendingDecision, option: number) {
@@ -70,9 +71,9 @@ export function settleCampaignDecision(state: GameState, pending: PendingDecisio
   } else if (pending.eventId === RENEWAL_EVENT) {
     if (option === 0) detail = renewBorderPact(state, pending);
     else if (pending.partnerId && state.nations[pending.partnerId]) detail = `与${state.nations[pending.partnerId].name}的边约按期结束。`;
-  } else if (pending.eventId === 'evt_grain_budget' && pending.works && pending.partnerId) {
+  } else if (pending.eventId === 'evt_grain_budget' && pending.works) {
     const { price, provinceId, quantity } = pending.works;
-    if (option === 0) nation.grainContract = { partnerId: pending.partnerId, quantity, yearsLeft: 3 };
+    if (option === 0 && pending.partnerId) nation.grainContract = { partnerId: pending.partnerId, quantity, yearsLeft: 3 };
     if (option === 1) {
       const province = state.provinces[provinceId];
       nation.resources.gold -= price;

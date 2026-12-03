@@ -23,7 +23,7 @@ import { detectBattleMilestones, detectMilestones } from './chronicle';
 import { BEHAVIOR_MAP_BY_ACTION } from '../data/national-characters';
 import { cloneGameState } from './stateClone';
 import { collectPlayerProvinceChanges, collectWorldEvents, decayRebelNations } from './turnIntel';
-import { runAITurnPhase } from './aiTurnPhase';
+import { runAITurnPhase, settleAIDomesticAffairs } from './aiTurnPhase';
 import { resolveFailuresAndRebellions } from './turnConsequences';
 // 动态找玩家国家（兼容旧存档、经典剧本和世界剧本）
 function findPlayerId(state: GameState): string {
@@ -213,6 +213,7 @@ export function processTurn(state: GameState, options: ProcessTurnOptions = {}):
     id !== playerId && next.nations[id] && !next.nations[id].defeated)]
     .map((id) => [id, settleRuler(next, id)] as const));
 
+  settleAIDomesticAffairs(next, new Set(rulers.keys()));
   settleDiplomacy(next);
   settleDiplomaticAccords(next);
   const battles = settleWarsPure(next);
@@ -246,7 +247,7 @@ export function processTurn(state: GameState, options: ProcessTurnOptions = {}):
   }
   const aiCaretaker = !!options.sharedWorld && !humanIds.size;
   if (aiCaretaker) next.nations[playerId].isPlayer = false;
-  runAITurnPhase(next, playerId, rng, { humanNationIds: humanIds, eventAvailability: availableEvents });
+  runAITurnPhase(next, playerId, rng, { humanNationIds: humanIds, eventAvailability: availableEvents, openingNations: state.nations });
   if (aiCaretaker) {
     resolvePendingEventsForAI(next.nations[playerId], next, rng, undefined, availableEvents);
     next.nations[playerId].isPlayer = true;

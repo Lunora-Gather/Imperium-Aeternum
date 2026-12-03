@@ -7,16 +7,17 @@ import { useState, useEffect, useMemo } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { terrainLabel } from '../data/terrain';
 import { translate, useI18n } from '../i18n';
+import { recruitedHeadcount } from '../engine/military';
 import { provincesOf } from '../engine/init';
 import { BUILDINGS } from '../data/buildings';
 import { bordersNation, occupationTroops, reclamationBlocker } from '../gameplay/actions/provinceActions';
 import { hasTech } from '../gameplay/actions/actionCore';
 import { constructionBlocker } from '../gameplay/actions/domesticActions';
 import { TECH_BY_ID } from '../data/technologies';
-import { computeBuildingYield } from '../engine/economy';
+import { computeBuildingYield, constructionCost } from '../engine/economy';
 import { Panel, StatRow, Btn, Tag, StatusDot, Divider } from '../components/ui';
 import type { BuildingDef, BuildingId } from '../data/buildings';
-import type { Province } from '../types/game';
+import type { Nation, Province } from '../types/game';
 
 function techLabel(prereqTech?: string): string {
   if (!prereqTech) return '';
@@ -50,12 +51,13 @@ function yieldText(bid: BuildingId, province: Province, level = 1): string {
   ].filter(Boolean);
   return parts.join(' ') || '治理加成';
 }
-function buildCostText(building: Pick<BuildingDef, 'costGold' | 'costWood' | 'costIron' | 'costAction'>): string {
+function buildCostText(nation: Nation, building: BuildingDef): string {
+  const cost = constructionCost(nation, building);
   return [
-    `${building.costGold}金`,
+    `${cost.gold}金`,
     `${building.costAction}政`,
-    building.costWood > 0 ? `${building.costWood}木` : '',
-    building.costIron > 0 ? `${building.costIron}铁` : '',
+    cost.wood > 0 ? `${cost.wood}木` : '',
+    cost.iron > 0 ? `${cost.iron}铁` : '',
   ].filter(Boolean).join('·');
 }
 
@@ -89,6 +91,7 @@ export default function ProvinceScreen() {
   }, [provs, provinceQuery, provinceSort, locale]);
   const prov = visibleProvs.find((p) => p.id === requestedId) ?? visibleProvs[0];
   const selected = prov?.id;
+  const capitalTroops = player.army.reduce((sum, a) => sum + (a.location === player.capital ? a.size : 0), 0);
   const reclaimBlocker = prov && reclamationBlocker(player, prov);
 
   useEffect(() => {
@@ -156,7 +159,7 @@ export default function ProvinceScreen() {
             style={{ flexDirection: 'column', alignItems: 'stretch', textAlign: 'left', fontSize: 12, padding: 8 }}>
             <div style={{ fontWeight: 600 }}>{b.name}</div>
             <div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 2 }}>
-              {buildCostText(b)}
+              {buildCostText(player, b)}
               {isLocked && <span style={{ color: 'var(--war)' }}> · 🔒{techLabel(b.prereqTech)}</span>}
             </div>
             <div style={{ fontSize: 9, color: isLocked ? 'var(--text-dim)' : 'var(--good)', marginTop: 2 }}>{yieldText(bid, prov)}</div>
@@ -246,10 +249,10 @@ export default function ProvinceScreen() {
         {unlocked.length > 0 && <div style={{ fontSize: 10, color: 'var(--good)', marginBottom: 4, letterSpacing: '0.05em' }}>{`▸ 可建（${unlocked.length}）`}</div>}
         {renderBuildGrid(prov, unlocked)}
         {locked.length > 0 && <><div style={{ fontSize: 10, color: 'var(--text-dim)', marginTop: 8, marginBottom: 4, letterSpacing: '0.05em' }}>{`▸ 待解锁（${locked.length}·需科技）`}</div>{renderBuildGrid(prov, locked, true)}</>}
-        <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><span style={{ fontSize: 12, color: 'var(--text-mute)' }}>征兵</span><Btn label="+50" variant="ghost" onClick={() => recruit(prov.id, 50)} /><Btn label="+100" variant="ghost" onClick={() => recruit(prov.id, 100)} /><span className="dim" style={{ fontSize: 11 }}>消耗人口与补给</span></div>
+        <div style={{ marginTop: 10, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><span style={{ fontSize: 12, color: 'var(--text-mute)' }}>征兵</span><Btn label={`+${recruitedHeadcount(player, 50)}`} variant="ghost" onClick={() => recruit(prov.id, 50)} /><Btn label={`+${recruitedHeadcount(player, 100)}`} variant="ghost" onClick={() => recruit(prov.id, 100)} /><span className="dim" style={{ fontSize: 11 }}>消耗人口与补给</span></div>
 
         <Divider label="开发与驻军" />
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}><Btn label="开垦农田（60金 · 1行动点）" variant="ghost" onClick={() => developProvince(prov.id, 'reclaim')} disabled={!!reclaimBlocker} title={reclaimBlocker ?? undefined} /><Btn label="部署驻军50" variant="ghost" onClick={() => developProvince(prov.id, 'garrison_deploy')} /><Btn label="召回驻军50" variant="ghost" onClick={() => developProvince(prov.id, 'garrison_recall')} disabled={prov.garrison < 50} /><span className="dim" style={{ fontSize: 11 }}>{reclaimBlocker ?? '开垦增产 · 驻军压叛乱'}</span></div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}><Btn label="开垦农田（60金 · 1行动点）" variant="ghost" onClick={() => developProvince(prov.id, 'reclaim')} disabled={!!reclaimBlocker} title={reclaimBlocker ?? undefined} /><Btn label="部署驻军50" disabled={capitalTroops < 50 || player.resources.adminPt < 1} variant="ghost" onClick={() => developProvince(prov.id, 'garrison_deploy')} /><Btn label="召回驻军50" variant="ghost" onClick={() => developProvince(prov.id, 'garrison_recall')} disabled={prov.garrison < 50 || player.resources.adminPt < 1} /><span className="dim" style={{ fontSize: 11 }}>{reclaimBlocker ?? '开垦增产 · 驻军压叛乱'}</span></div>
         <div style={{ marginTop: 6, fontSize: 11, color: 'var(--text-dim)' }}>{`➤ 战略军队调动请至 军事页 · 农业基础 ${prov.agriBase} · 驻军 ${prov.garrison}`}</div>
       </Panel>}
     </div>

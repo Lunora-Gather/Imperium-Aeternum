@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { migrate, recoverMigratedSave } from '../../store/persistence';
+import { SAVE_VERSION } from '../../types/game';
 import { createInitialState } from '../../engine/init';
 import { decayRebelNations } from '../../engine/turnIntel';
 import { resolveFailuresAndRebellions } from '../../engine/turnConsequences';
 import { declareWar } from '../../engine/military';
 import { EVENT_BY_ID } from '../../data/events';
+import { BUILDINGS } from '../../data/buildings';
 import { negotiateRebellionAction, suppressRebellionAction } from '../actions/provinceActions';
 import { invariantErrors } from '../stateInvariants';
 import { prepareGameState } from '../turnPipeline';
@@ -11,6 +14,7 @@ import {
   buildAction,
   culturalExportAction,
   declareWarAction,
+  developProvinceAction,
   demolishBuildingAction,
   enactPolicyAction,
   formAllianceAction,
@@ -31,6 +35,59 @@ function playerState() {
 }
 
 describe('transactional player actions', () => {
+  it.each([{ sizes: [50] }, { sizes: [20, 30] }, { sizes: [20, 31] }])('can transfer 50 garrison troops from capital armies of $sizes', ({ sizes }) => {
+    const { state, player, owned } = playerState();
+    const model = player.army[0];
+    player.army = sizes.map((size, i) => ({ ...model, id: 'capital-' + i, location: player.capital, size }));
+    const deployed = developProvinceAction(state, owned.id, 'garrison_deploy');
+    expect(deployed.ok).toBe(true);
+    const recalled = developProvinceAction(deployed.state, owned.id, 'garrison_recall');
+    expect(recalled.ok).toBe(true);
+    const after = recalled.state.nations[player.id];
+    expect(after.army.reduce((sum, army) => sum + army.size, 0)).toBe(sizes.reduce((a,b) => a+b));
+    expect(recalled.state.provinces[owned.id].garrison).toBe(owned.garrison);
+  });
+
+  it('uses government and character mobilization for both the levy and its receipt', () => {
+    const { state, player, owned } = playerState();
+    player.government.type = 'junta';
+    player.activeCharacterBonuses = ['militarism'];
+    const result = recruitAction(state, owned.id, 50);
+    expect(result.ok).toBe(true);
+    expect(owned.population - result.state.provinces[owned.id].population).toBe(78);
+    expect(result.messages.join(' ')).toContain('78 人');
+  });
+
+  it('lets a commercial nation build a market at its quoted discount', () => {
+    const { state, player, owned } = playerState();
+    player.activeCharacterBonuses = ['commerce'];
+    const price = Math.round(BUILDINGS.market.costGold * 0.9);
+    Object.assign(player.resources, { gold: price, wood: 27, iron: 9 });
+    const result = buildAction(state, owned.id, 'market');
+    expect(result.ok).toBe(true);
+    expect(result.state.nations[player.id].resources).toMatchObject({ gold: 0, wood: 0, iron: 0 });
+  });
+
+  it('charges total mobilization exhaustion once, including after save recovery', () => {
+    const state = createInitialState();
+    const nation = state.nations[state.playerNationId];
+    nation.government.type = 'monarchy';
+    nation.tech.mil = 5;
+    nation.resources.gold = 1000;
+    nation.resources.adminPt = 8;
+    nation.warExhaustion = 12;
+    const result = enactPolicyAction(state, 'total_mobilization');
+    expect(result.ok).toBe(true);
+    expect(result.state.nations[nation.id].warExhaustion).toBe(27);
+    const save = { version: SAVE_VERSION, createdAt: new Date(0).toISOString(), gameState: result.state };
+    const loaded = recoverMigratedSave(migrate(save)).gameState;
+    expect(loaded.nations[nation.id].warExhaustion).toBe(27);
+    expect(loaded.nations[nation.id].policyMods?.mobilizationMod).toBe(2);
+    const repeat = enactPolicyAction(loaded, 'total_mobilization');
+    expect(repeat.ok).toBe(false);
+    expect(repeat.state).toBe(loaded);
+  });
+
   it('commits a successful build with structural sharing and leaves the input untouched', () => {
     const { state, player, owned } = playerState();
     const unrelatedProvince = Object.values(state.provinces).find((province) => province.id !== owned.id)!;

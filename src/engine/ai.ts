@@ -10,7 +10,7 @@ import { declareWar, makePeace, recruit, relocateArmy, warDeclarationBlocker } f
 import { clamp } from '../utils/math';
 import { mulberry32 } from '../utils/random';
 import { allocateEntityId } from '../utils/id';
-import { canAfford, spend } from './economy';
+import { canAfford, constructionCost, spend } from './economy';
 import { BUILDINGS } from '../data/buildings';
 import { POLICIES } from '../data/policies';
 import { canEnactPolicy, enactPolicy } from './politics';
@@ -100,7 +100,7 @@ function chooseExpansionOpportunity(nation: Nation, state: GameState, w: NationD
   return { actionId: 'declare_war', weight: (6 + Math.min(8, best.score / 18)) * w.declareWar, target: best.province.ownerId, targetProvinceId: best.province.id, reason: 'weak_neighbor' };
 }
 
-export function planAITurn(nation: Nation, state: GameState, rng: () => number): AIAction[] {
+export function planAITurn(nation: Nation, state: GameState, rng: () => number, foodReserve = nation.resources.food): AIAction[] {
   void rng;
   const actions: AIAction[] = [];
   const provs = provincesOf(nation.id, state.provinces);
@@ -109,7 +109,7 @@ export function planAITurn(nation: Nation, state: GameState, rng: () => number):
   const def = NATIONS.find((n) => n.id === nation.id);
   const w = def ? def.aiWeights : defaultAIWeights(nation.tier);
   const lowGold = nation.resources.gold < 100;
-  const lowFood = nation.resources.food < provs.reduce((s, p) => s + p.population, 0) * 0.3;
+  const lowFood = foodReserve < provs.reduce((s, p) => s + p.population, 0) * 0.3;
   const lowStab = nation.government.stability < 40;
   const hasRebellionRisk = provs.some((p) => p.rebellionRisk > 50);
   const atWar = nation.atWar;
@@ -157,7 +157,7 @@ export function planAITurn(nation: Nation, state: GameState, rng: () => number):
   const planned = !atWar ? mergeAiWarActionPlan(state, nation.id, actions) as AIAction[] : actions;
   planned.sort((a, b) => b.weight - a.weight);
   const foodConsume = provs.reduce((s, p) => s + p.population, 0) * 0.1;
-  if (nation.resources.food < foodConsume * 2) {
+  if (foodReserve < foodConsume * 2) {
     const existingFarm = planned.findIndex((action) => action.actionId === 'build_farm');
     if (existingFarm >= 0) planned.splice(existingFarm, 1);
     if (farmTarget) planned.unshift({ actionId: 'build_farm', weight: 99, target: farmTarget });
@@ -179,8 +179,9 @@ function leastFarmProvince(provs: Province[]): string | undefined {
 function buildAIImprovement(state: GameState, nation: Nation, province: Province | undefined, id: 'farm' | 'market'): void {
   const def = BUILDINGS[id];
   if (!province || province.ownerId !== nation.id || province.buildings.filter((b) => b.defId === id).length >= def.maxPerProvince) return;
-  if (!canAfford(nation, def.costGold, def.costWood, def.costIron)) return;
-  spend(nation, def.costGold, def.costWood, def.costIron);
+  const { gold, wood, iron } = constructionCost(nation, def);
+  if (!canAfford(nation, gold, wood, iron)) return;
+  spend(nation, gold, wood, iron);
   province.buildings.push({ id: allocateEntityId(state, 'building'), defId: id, provinceId: province.id, level: 1 });
 }
 
@@ -219,7 +220,7 @@ export function executeAIAction(nation: Nation, action: AIAction, state: GameSta
       break;
     case 'recruit': {
       const province = action.target && state.provinces[action.target];
-      if (province && province.population > 50) recruit(state, nation, province, 50);
+      if (province) recruit(state, nation, province, 50);
       break;
     }
     case 'research': {
@@ -284,8 +285,8 @@ export function executeAIAction(nation: Nation, action: AIAction, state: GameSta
   }
 }
 
-export function processAITurnFull(nation: Nation, state: GameState, rng: () => number): void {
-  const actions = planAITurn(nation, state, rng);
+export function processAITurnFull(nation: Nation, state: GameState, rng: () => number, foodReserve = nation.resources.food): void {
+  const actions = planAITurn(nation, state, rng, foodReserve);
   for (const a of actions) executeAIAction(nation, a, state);
 }
 
@@ -306,13 +307,13 @@ export function processAITurnLite(nation: Nation, state: GameState, rng: () => n
   }
 }
 
-export function processAITurnStatic(nation: Nation, state: GameState): void {
+export function processAITurnStatic(nation: Nation, state: GameState, foodReserve = nation.resources.food): void {
   if (nation.government.stability < 45) nation.government.stability += 0.5;
   if (nation.government.stability > 55) nation.government.stability -= 0.5;
   const provs = provincesOf(nation.id, state.provinces);
   if (provs.length > 0) {
     const foodConsume = provs.reduce((s, p) => s + p.population, 0) * 0.1;
-    if (nation.resources.food < foodConsume * 2) {
+    if (foodReserve < foodConsume * 2) {
       const target = provs.slice().sort((a, b) => {
         const af = a.buildings.filter((x) => x.defId === 'farm').length;
         const bf = b.buildings.filter((x) => x.defId === 'farm').length;
@@ -336,16 +337,18 @@ function buildPlayerNeighborSet(state: GameState): Set<string> {
   return neighbors;
 }
 
-export function processAITurn(state: GameState, excludedNationIds: ReadonlySet<string> = new Set()): GameState {
+export function processAITurn(state: GameState, excludedNationIds: ReadonlySet<string> = new Set(), openingNations = state.nations): GameState {
   const rng = mulberry32(state.seed ^ 0x5DEECE66D);
   const playerNeighbors = buildPlayerNeighborSet(state);
   for (const nation of Object.values(state.nations) as Nation[]) {
     if (nation.isPlayer || excludedNationIds.has(nation.id)) continue;
     if (nation.defeated) continue;
+    // A harvest can refill the granary after the nation began the year short of food.
+    const foodReserve = Math.min(nation.resources.food, openingNations[nation.id]?.resources.food ?? nation.resources.food);
     const tier = nation.tier;
-    if (tier === 'S' || tier === 'A' || playerNeighbors.has(nation.id)) processAITurnFull(nation, state, rng);
+    if (tier === 'S' || tier === 'A' || playerNeighbors.has(nation.id)) processAITurnFull(nation, state, rng, foodReserve);
     else if (tier === 'B' || tier === 'C') processAITurnLite(nation, state, rng);
-    else if (state.turn % 10 === 0) processAITurnStatic(nation, state);
+    else if (state.turn % 10 === 0) processAITurnStatic(nation, state, foodReserve);
   }
   return state;
 }

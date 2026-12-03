@@ -9,7 +9,7 @@ import { useCallback, useEffect } from 'react';
 import { useGameStore } from '../store/gameStore';
 import TradeRoutesPanel from '../components/TradeRoutesPanel';
 import { taxIncomeAtRate } from '../engine/economy';
-import { provincesOf } from '../engine/init';
+import { provincesOf, relationsWithLivingPartners } from '../engine/init';
 import { Panel, Stat, Btn, Tag, Divider, sideRule } from '../components/ui';
 
 export default function EconomyScreen() {
@@ -27,7 +27,7 @@ export default function EconomyScreen() {
   const expense = report ? report.expense.military + report.expense.corruption : 0;
   const netIncome = report ? income - expense : 0;
 
-  const riskyTrade = state.relations.filter((r) => r.from === player.id && r.treaty === 'trade' && r.relation < 0);
+  const riskyTrade = relationsWithLivingPartners(state, player.id).filter((r) => r.treaty === 'trade' && r.relation < 0);
   const provs = provincesOf(player.id, state.provinces);
   const { grain, net: projectedNet, tax: curTaxEst } = economyOutlook(state, player, provs);
   const lowerTaxEst = Math.round(taxIncomeAtRate(player, provs, Math.max(0, player.taxRate - 0.05)));

@@ -1,3 +1,4 @@
+import { relationsWithLivingPartners } from '../engine/init';
 import { operatingNet } from './reportFinances';
 // V33 情境式提示：根据当前局势生成“第一次遇到问题该怎么处理”的轻量引导。
 // 纯函数，不改 GameState；Dashboard 展示，测试复用。
@@ -54,7 +55,7 @@ function unstableProvinceCount(state: GameState): number {
 
 function hostileNeighborCount(state: GameState): number {
   const pid = state.playerNationId;
-  return state.relations.filter((r) => r.from === pid && (r.treaty === 'war' || r.threat >= 55 || r.relation <= -45)).length;
+  return relationsWithLivingPartners(state, pid).filter(r => r.treaty === 'war' || r.threat >= 55 || r.relation <= -45).length;
 }
 
 function tip(t: ContextualTip): ContextualTip { return t; }

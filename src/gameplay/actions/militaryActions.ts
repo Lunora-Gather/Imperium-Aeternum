@@ -15,9 +15,10 @@ export function recruitAction(state: GameState, provinceId: string, count: numbe
     if (!Number.isSafeInteger(count) || count <= 0) return failure('征兵数量必须是正整数');
     const apFailure = spendAdmin(player, 1);
     if (apFailure) return apFailure;
+    const before = province.population;
     const result = engineRecruit(working, player, province, count);
     if (!result.ok) return failure(`征兵失败：${result.reason ?? '条件不足'}`);
-    return success(`在 ${province.name} 征兵 ${count} 人`);
+    return success(`在 ${province.name} 征兵 ${before - province.population} 人`);
   });
 }
 

@@ -1,6 +1,7 @@
 // V50 RC Governor Advisor：把各顾问输出合成为可解释的执政路线。
 // 纯函数，不改 GameState；只给路线、优先队列和页面跳转目标。
 
+import { clamp } from '../utils/math';
 import type { GameState } from '../types/game';
 import type { CommandCenterAction } from './commandCenterActions';
 import type { NavigationTab } from './navigationTabs';
@@ -33,9 +34,6 @@ export interface GovernorAdvisorPlan {
   queue: GovernorAdvisorAction[];
 }
 
-function clamp(v: number, min = 0, max = 100): number {
-  return Math.max(min, Math.min(max, v));
-}
 
 function toneFromCommand(tone: CommandCenterAction['tone']): TurnRiskTone {
   return tone === 'danger' ? 'danger' : tone === 'warn' ? 'warn' : 'good';

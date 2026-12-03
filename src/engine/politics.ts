@@ -151,6 +151,7 @@ export function enactPolicy(nation: Nation, policyId: PolicyId, state: GameState
   nation.activePolicies.push({ policyId, enactedTurn: state.turn });
 
   // 应用 effects 到国家修正
+  if (def.effects.warExhaustion) nation.warExhaustion = clamp(nation.warExhaustion + def.effects.warExhaustion, 0, 100);
   if (def.effects.corruptionMod) nation.government.corruption = clamp(nation.government.corruption + def.effects.corruptionMod, 0, 100);
   if (def.effects.stabilityMod) nation.government.stability = clamp(nation.government.stability + def.effects.stabilityMod, 0, 100);
   if (def.effects.efficiencyMod) nation.government.efficiency = clamp(nation.government.efficiency + def.effects.efficiencyMod, 0, 100);

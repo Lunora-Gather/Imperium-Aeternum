@@ -10,6 +10,41 @@ import { declareWarAction, makePeaceAction } from '../../gameplay/actions/milita
 import { processAITurnLite, executeAIAction } from '../ai';
 
 describe('AI peace settlement', () => {
+  it('applies the morale advantage and exhaustion cost to the same battle', () => {
+    const state = createInitialState();
+    const attacker = state.nations.n01;
+    const defender = state.nations.n02;
+    const target = state.provinces.p08;
+    attacker.army[0].location = 'p02';
+    attacker.army[0].morale = 60;
+    defender.army[0].location = target.id;
+    defender.army[0].size = attacker.army[0].size;
+    const war = declareWar(state, attacker.id, defender.id, target.id)!;
+    war.progress = 50;
+    attacker.activeCharacterBonuses = [];
+    const baseline = settleWarsPure(state);
+    attacker.activeCharacterBonuses = ['militarism'];
+    const boosted = settleWarsPure(state);
+    expect(boosted.nationDeltas[attacker.id].warExhaustionFinal! - attacker.warExhaustion).toBeCloseTo(2.3);
+    expect(boosted.warUpdates[war.id].battleReports[0].defLoss).toBeGreaterThan(baseline.warUpdates[war.id].battleReports[0].defLoss);
+  });
+
+  it.each([true, false])('relocates a lost capital to dry land when available (%s)', hasLand => {
+    const state = createInitialState();
+    const defender = state.nations.n02;
+    const target = state.provinces[defender.capital];
+    const rest = Object.values(state.provinces).filter(p => p.ownerId === defender.id && p !== target);
+    rest.forEach(p => { p.terrain = 'ocean'; });
+    target.adjacent = [rest[0].id];
+    if (hasLand) rest[1].terrain = 'plain';
+    const war = { id: 'cession', attackerId: 'n01', defenderId: defender.id, targetProvinceId: target.id, progress: 70, turns: 1, battleReports: [] };
+    state.wars.push(war);
+    makePeace(state, war);
+    expect(defender.defeated).toBe(!hasLand);
+    if (hasLand) expect(defender.capital).toBe(rest[1].id);
+    else expect(rest.every(p => p.ownerId === war.attackerId)).toBe(true);
+  });
+
   it('uses the shared war settlement pipeline so target province concessions are applied', () => {
     const state = createInitialState();
     const attacker = state.nations.n01;

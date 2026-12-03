@@ -23,8 +23,8 @@ export function improveRelationAction(state: GameState, targetId: string) {
   });
 }
 
-export function tradeTreatyBlocker(state: GameState, targetId: string): string | null {
-  const player = state.nations[state.playerNationId];
+export function tradeTreatyBlocker(state: GameState, targetId: string, nationId = state.playerNationId): string | null {
+  const player = state.nations[nationId];
   const pair = peacefulRelationPair(state, player.id, targetId);
   if (!pair || pair.some(r => r.treaty !== 'none')) return '无法建立贸易';
   if (pair[0].relation < 0) return '需先改善关系';

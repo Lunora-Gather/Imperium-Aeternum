@@ -1,6 +1,7 @@
 // 战略焦点层：玩家国策 + AI 长期战略 + AI 记忆 + AI 领土野心
 // 玩家国策保证总览页按钮有效；AI 记忆让国家长期记住宿敌、伙伴、关注目标和领土野心。
 
+import { clamp } from '../utils/math';
 import type { AIFocusKind, AIMemoryEntry, AIStrategyEntry, AITerritoryMemory, DiplomaticRelation, GameState, Nation, Province, StrategyFocusId } from '../types/game';
 export type { StrategyFocusId } from '../types/game';
 
@@ -18,7 +19,6 @@ interface StrategyIndex {
   playerRelevant: Set<string>;
 }
 
-function clamp(v: number, min = 0, max = 100): number { return Math.max(min, Math.min(max, v)); }
 function playerId(state: GameState): string { if (state.playerNationId && state.nations[state.playerNationId]) return state.playerNationId; return Object.values(state.nations).find((n) => n.isPlayer && !n.defeated)?.id ?? Object.keys(state.nations)[0]; }
 function provincesOf(state: GameState, nationId: string, index?: StrategyIndex): Province[] { return index?.provincesByOwner.get(nationId) ?? Object.values(state.provinces).filter((p) => p.ownerId === nationId); }
 function relationOf(state: GameState, from: string, to: string, index?: StrategyIndex): DiplomaticRelation | undefined { return index?.relations.get(`${from}|${to}`) ?? state.relations.find((r) => r.from === from && r.to === to); }

@@ -11,6 +11,7 @@ import { allocateEntityId } from '../utils/id';
 import { clamp } from '../utils/math';
 import { findRelation, relationPair } from './init';
 import { nationalCharacterMods } from '../data/national-characters';
+import { GOVERNMENTS } from '../data/governments';
 import { addChronicle } from './chronicle';
 import { hasActiveNonAggressionAccord } from './summits';
 
@@ -148,7 +149,7 @@ function chargeWarCost(res: SettleWarsPureResult, nation: Nation, size: number) 
   const delta = nationDelta(res, nation.id);
   delta.goldDelta -= cost.gold;
   delta.foodDelta -= cost.food;
-  delta.warExhaustionFinal = clamp((delta.warExhaustionFinal ?? nation.warExhaustion) + cost.exhaustionDelta, 0, 100);
+  delta.warExhaustionFinal = clamp((delta.warExhaustionFinal ?? nation.warExhaustion) + cost.exhaustionDelta * (nationalCharacterMods(nation.activeCharacterBonuses).warExhaustionMod ?? 1), 0, 100);
   return { cost, delta };
 }
 
@@ -167,13 +168,17 @@ function cedeProvince(state: GameState, res: SettleWarsPureResult, target: Provi
   res.provFinals[target.id] = { ownerId: attacker.id, loyalty: 30, assimilation: 20, unrest: 40, garrison: 0, isCapital: false };
   const remaining = Object.values(state.provinces).filter((p) => projectedOwner(res, p) === defender.id);
   const capital = changes.capital ?? defender.capital;
-  const fallback = remaining.find((p) => target.adjacent.includes(p.id)) ?? remaining.find((p) => p.id === capital) ?? remaining[0];
+  const land = remaining.filter(p => p.terrain !== 'ocean');
+  const fallback = land.find(p => target.adjacent.includes(p.id)) ?? land.find(p => p.id === capital) ?? land[0];
   res.newChronicle.push({
     id: `peace_win_${war.id}_${state.turn}`, turn: state.turn, kind: 'milestone_war',
     title: `${attacker.name} 攻占 ${target.name}`, desc: `${defender.name} 割让 ${target.name}。`, actorId: attacker.id,
   });
   if (!fallback) {
     changes.defeated = true;
+    for (const water of remaining) {
+      res.provFinals[water.id] = { ...res.provFinals[water.id], ownerId: attacker.id, isCapital: false, garrison: 0 };
+    }
     if (attacker.isPlayer || state.sharedChronicles) res.newChronicle.push({
       turn: state.turn, kind: 'victory', title: `灭 ${defender.name}`,
       desc: `${defender.name} 国祚终绝，我军攻下其最后一省${target.name}。`, actorId: attacker.id,
@@ -239,6 +244,13 @@ function finalizeWars(state: GameState, res: SettleWarsPureResult): void {
   res.atWarClear = Object.keys(state.nations).filter((id) => !stillFighting.has(id));
 }
 
+function fieldArmyPower(nation: Nation, army: Army, terrainMod: number): number {
+  const mods = nationalCharacterMods(nation.activeCharacterBonuses);
+  const morale = clamp(army.morale * (mods.moraleMod ?? 1), 0, 100);
+  const power = computeCombat({ army: { ...army, morale }, milLv: nation.tech.mil, general: nation.ruler.ability, terrainMod });
+  return power * (mods.combatMod ?? 1) * (nation.policyMods?.combatMod ?? 1);
+}
+
 export function settleWarsPure(state: GameState): SettleWarsPureResult {
   const res = emptyWarResult();
   for (const war of state.wars) {
@@ -256,14 +268,8 @@ export function settleWarsPure(state: GameState): SettleWarsPureResult {
     const terrain: Terrain = prov?.terrain ?? 'plain';
     const terrainMod = TERRAIN_COMBAT_MOD[terrain];
 
-    const attPower = computeCombat({
-      army: attackerArmy, milLv: attacker.tech.mil,
-      general: attacker.ruler.ability, terrainMod,
-    }) * (nationalCharacterMods(attacker.activeCharacterBonuses).combatMod ?? 1) * (attacker.policyMods?.combatMod ?? 1);
-    const defPower = defenderArmy ? computeCombat({
-      army: defenderArmy, milLv: defender.tech.mil,
-      general: defender.ruler.ability, terrainMod: terrainMod * 1.1,
-    }) * (nationalCharacterMods(defender.activeCharacterBonuses).combatMod ?? 1) * (defender.policyMods?.combatMod ?? 1) : garrison * 0.5;
+    const attPower = fieldArmyPower(attacker, attackerArmy, terrainMod);
+    const defPower = defenderArmy ? fieldArmyPower(defender, defenderArmy, terrainMod * 1.1) : garrison * 0.5;
 
     const result = resolveBattle(attPower, defPower, attackerArmy.size, defenderArmy?.size ?? garrison);
     const newProgress = clamp(war.progress + result.progressDelta, 0, 100);
@@ -381,6 +387,13 @@ export function applySettleWarsResult(state: GameState, result: SettleWarsPureRe
   }
 }
 
+export function recruitedHeadcount(nation: Nation, count: number): number {
+  const mods = nationalCharacterMods(nation.activeCharacterBonuses);
+  const government = GOVERNMENTS[nation.government.type]?.mobilizationMultiplier ?? 1;
+  const multiplier = government * (mods.conscriptionMod ?? 1) * (mods.mobilizationMod ?? 1) * (nation.policyMods?.mobilizationMod ?? 1);
+  return Math.max(1, Math.round(count * multiplier));
+}
+
 // 征兵
 export function recruit(state: GameState, nation: Nation, province: Province, count: number): { ok: boolean; reason?: string } {
   if (!Number.isSafeInteger(count) || count <= 0) return { ok: false, reason: '征兵数量必须是正整数' };
@@ -390,9 +403,7 @@ export function recruit(state: GameState, nation: Nation, province: Province, co
   if (nation.resources.supply < supplyCost) return { ok: false, reason: '补给不足' };
   if (province.ownerId !== nation.id) return { ok: false, reason: '非己省' };
 
-  // 性格加成：军国主义征兵速度+ + P-fix 政策 mobilizationMod
-  const milBonus = nation.activeCharacterBonuses.includes('militarism') ? 1.2 : 1.0;
-  const actualCount = Math.round(count * milBonus * (nation.policyMods?.mobilizationMod ?? 1));
+  const actualCount = recruitedHeadcount(nation, count);
   if (province.population < actualCount) return { ok: false, reason: `人口不足（实际需 ${actualCount}）` };
 
   setProvincePopulation(province, province.population - actualCount);

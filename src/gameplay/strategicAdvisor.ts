@@ -1,3 +1,4 @@
+import { clamp } from '../utils/math';
 import { economyOutlook } from './economyOutlook';
 import { operatingNet } from './reportFinances';
 // Strategic Advisor v1 — 帝国总参谋部
@@ -32,7 +33,6 @@ export interface StrategicBrief {
   risks: string[];
 }
 
-function clamp(v: number, min = 0, max = 100): number { return Math.max(min, Math.min(max, v)); }
 function n(v: number): number { return Math.round(v); }
 function playerOf(state: GameState): Nation | null { return state.nations[state.playerNationId] ?? Object.values(state.nations).find((x) => x.isPlayer && !x.defeated) ?? null; }
 function provsOf(state: GameState, nationId: string): Province[] { return Object.values(state.provinces).filter((p) => p.ownerId === nationId); }

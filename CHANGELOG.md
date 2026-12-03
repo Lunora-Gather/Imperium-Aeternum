@@ -2,6 +2,14 @@
 
 All notable player-facing changes are recorded here. Version numbers follow semantic versioning.
 
+## [1.2.3] - 2026-12-03
+
+- Settle contested provinces once for their opening owner and base population growth on national food demand.
+- Exclude fallen partners from trade income, diplomatic victory, missions and war assessments. Match diplomatic advice to available resources and treaty eligibility.
+- Apply government and character modifiers to trade, market construction, recruitment and battle. Charge total mobilization exhaustion once and show actual recruits in the order receipt.
+- Allow garrison detachments from multiple capital armies, move captured capitals to remaining land and resolve defeat when the last land province falls.
+- Recheck grain offers and irrigation prices at acceptance and retire expired or malformed grain contracts on recovery.
+
 ## [1.2.2] - 2026-12-02
 
 - Softened scrollbars, progress meters and card accents across all four palettes. Aligned page gutters and panel spacing on wide and narrow screens.

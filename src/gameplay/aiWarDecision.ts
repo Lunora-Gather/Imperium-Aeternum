@@ -1,3 +1,4 @@
+import { clamp } from '../utils/math';
 import { warDeclarationBlocker } from '../engine/military';
 // V41 AI 战争决策：让 AI 基于 warAssessment 做宣战判断，而不是随机开战。
 // 纯函数，不改 GameState；后续可接入 AI 回合。
@@ -26,9 +27,6 @@ export interface AiWarDecision {
   reasons: string[];
 }
 
-function clamp(v: number, min = 0, max = 100): number {
-  return Math.max(min, Math.min(max, v));
-}
 
 function n(v: number): number {
   return Math.round(v);

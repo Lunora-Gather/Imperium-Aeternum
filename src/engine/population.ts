@@ -106,13 +106,14 @@ export function settlePopulationPure(
   const classSatDelta: Record<string, Record<string, number>> = {};
   // 记录每省每阶层 satisfaction 新值（用于 avgSat 计算，保持与原函数 mutate 后语义等价）
   const classSatNew: Record<string, Record<string, number>> = {};
+  const nationalFoodNeed = provinces.reduce((sum, p) => sum + p.population, 0) * 0.8;
   const growthMod = (nationalCharacterMods(nation.activeCharacterBonuses).popGrowthMod ?? 1) * (nation.policyMods?.popGrowthMod ?? 1);
 
   for (const p of provinces) {
     const totalPop = p.population;
     const delta = popGrowth({
       population: totalPop, baseGrowth: 0.01,
-      food: nation.resources.food, foodNeed: totalPop * 0.8,
+      food: nation.resources.food, foodNeed: nationalFoodNeed,
       stability: nation.government.stability,
       atWar, plague: false,
       growthMod,

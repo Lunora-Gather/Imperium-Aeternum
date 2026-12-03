@@ -8,6 +8,17 @@ function firstEnemyProvince(state = createInitialState()) {
 }
 
 describe('war assessment', () => {
+  it('counts a defender’s ally only for as long as that ally survives', () => {
+    const { state, target } = firstEnemyProvince();
+    const ally = state.relations.find(r => r.to === target.ownerId && r.from !== state.playerNationId)!;
+    ally.treaty = 'alliance';
+    ally.relation = 80;
+    const risk = () => assessWar(state, state.playerNationId, target.ownerId, target.id).diplomaticRisk;
+    const allied = risk();
+    state.nations[ally.from].defeated = true;
+    expect(risk()).toBeLessThan(allied);
+  });
+
   it('produces a full assessment with readable factors', () => {
     const { state, target } = firstEnemyProvince();
     const result = assessWar(state, state.playerNationId, target.ownerId, target.id);

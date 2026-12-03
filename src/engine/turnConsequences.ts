@@ -42,7 +42,7 @@ export function resolveFailuresAndRebellions(state: GameState, playerId: string,
   }
 
   const rebelProvinces = provinces.filter((province) => {
-    if (province.rebellionRisk < 100) return false;
+    if (province.terrain === 'ocean' || province.rebellionRisk < 100) return false;
     const suppression = Math.min(60, Math.floor(province.garrison / 50) * 20);
     return province.rebellionRisk - suppression >= 100;
   });
@@ -117,7 +117,7 @@ export function resolveFailuresAndRebellions(state: GameState, playerId: string,
   if (!newRebels.length) return;
   if (state.provinces[player.capital]?.ownerId !== playerId) {
     state.victory.type = 'fail_capital_lost';
-    const fallback = provinces.find(p => p.ownerId === playerId);
+    const fallback = provinces.find(p => p.ownerId === playerId && p.terrain !== 'ocean');
     if (fallback) {
       player.capital = fallback.id;
       fallback.isCapital = true;

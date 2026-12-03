@@ -99,6 +99,8 @@ describe('元首会谈', () => {
     expect(hasActiveNonAggressionAccord(state, player.id, target.id)).toBe(true);
     expect(declareWar(state, player.id, target.id, target.capital)).toBeNull();
     expect(state.wars).toHaveLength(0);
+    target.defeated = true;
+    expect(hasActiveNonAggressionAccord(state, target.id, player.id)).toBe(false);
   });
 
   it('协议逐年兑现，并在到期后退出活动集合', () => {

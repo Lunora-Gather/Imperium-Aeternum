@@ -2261,7 +2261,7 @@ function setProvincePopulation(province, population) {
 }
 
 // src/utils/math.ts
-function clamp(v, min, max) {
+function clamp(v, min = 0, max = 100) {
   return Math.max(min, Math.min(max, v));
 }
 
@@ -2446,6 +2446,9 @@ function relationPair(state, from, to) {
   const left = getRelationObj(from, to, state);
   const right = getRelationObj(to, from, state);
   return left && right ? [left, right] : null;
+}
+function relationsWithLivingPartners(state, nationId, relations = state.relations) {
+  return relations.filter((r) => r.from === nationId && state.nations[r.to] && !state.nations[r.to].defeated);
 }
 function findRelation(relations, from, to) {
   return relations.find((r) => r.from === from && r.to === to);
@@ -2640,6 +2643,1159 @@ function cloneGameState(state) {
   const serializable = { ...state, _relMap: void 0 };
   if (typeof structuredClone === "function") return structuredClone(serializable);
   return JSON.parse(JSON.stringify(serializable));
+}
+
+// src/engine/formulas.ts
+function stabilityTaxModifier(stability) {
+  if (stability >= 60) return 1.2;
+  if (stability >= 40) return 1;
+  if (stability >= 30) return 0.8;
+  return 0.5;
+}
+function corruptionModifier(corruption) {
+  return clamp(1 - corruption / 200, 0.5, 1);
+}
+function assimilationModifier(assimilation) {
+  return clamp(0.7 + assimilation / 300, 0.7, 1);
+}
+function computeTax(input) {
+  const raw = input.population * input.baseTaxRate * input.taxEfficiency * stabilityTaxModifier(input.stability) * corruptionModifier(input.corruption) * assimilationModifier(input.assimilation);
+  return Math.max(0, raw);
+}
+var TERRAIN_FOOD_MOD = {
+  plain: 1.2,
+  hill: 0.8,
+  mountain: 0.3,
+  coast: 1,
+  forest: 0.6,
+  desert: 0.3,
+  tundra: 0.2,
+  jungle: 0.9,
+  swamp: 0.5,
+  ocean: 0,
+  island: 0.7
+};
+function agriTechModifier(agriLv) {
+  return 1 + agriLv * 0.08;
+}
+function infrastructureFoodModifier(farmCount) {
+  return 1 + farmCount * 0.1;
+}
+function computeFood(input) {
+  return input.agriBase * input.peasantCount * TERRAIN_FOOD_MOD[input.terrain] * agriTechModifier(input.agriLv) * infrastructureFoodModifier(input.farmCount);
+}
+function computeCorruptionLoss(tax, corruption) {
+  return tax * corruption / 200;
+}
+function computeTrade(input) {
+  const marketMod = 1 + input.marketCount * 0.1;
+  const dealMod = 1 + input.tradeDealCount * 0.15;
+  const charMod = input.tradeMod ?? (input.commerceActive ? 1.25 : 1);
+  return input.baseTrade * marketMod * dealMod * charMod * input.tradeDepSafety;
+}
+function legitimacyDelta(factionAvgSat, corruption, warExhaustion, reformShockTurns) {
+  let d = 2;
+  d += (factionAvgSat - 50) / 25;
+  if (corruption > 30) d -= (corruption - 30) / 10;
+  d -= warExhaustion / 20;
+  if (reformShockTurns > 0) d -= 2;
+  return d;
+}
+function stabilityDelta(legitimacy, factionWeightedSat2, factionTotalPower, avgUnrest, warExhaustion, rebellionProvinceCount) {
+  const ideal = factionTotalPower * 50;
+  let d = (legitimacy - 50) / 15;
+  d += (factionWeightedSat2 - ideal) / 80;
+  d -= avgUnrest / 20;
+  d -= warExhaustion / 12;
+  d -= rebellionProvinceCount * 0.3;
+  if (legitimacy < 40) d += 3;
+  else if (legitimacy < 55) d += 1.5;
+  return d;
+}
+function maxProvinces(adminLv, efficiency, centralizationActive, tier) {
+  const tierBase = { S: 50, A: 25, B: 12, C: 6, D: 3 };
+  const base = tierBase[tier ?? "C"] ?? 6;
+  return base + adminLv + Math.floor(efficiency / 25) + (centralizationActive ? 2 : 0);
+}
+function stabilityPopModifier(stability) {
+  if (stability >= 60) return 1.2;
+  if (stability >= 40) return 1;
+  if (stability >= 20) return 0.7;
+  return 0.3;
+}
+function popGrowth(input) {
+  const foodMod = clamp(input.foodNeed > 0 ? input.food / input.foodNeed : 1, 0.3, 1.5);
+  const warMod = input.atWar ? 0.7 : 1;
+  const plagueMod = input.plague ? 0.5 : 1;
+  const welfareMod = input.growthMod ?? (input.welfareActive ? 1.1 : 1);
+  return input.population * input.baseGrowth * foodMod * stabilityPopModifier(input.stability) * warMod * plagueMod * welfareMod;
+}
+function milTechModifier(milLv) {
+  return 1 + milLv * 0.08;
+}
+function computeCombat(input) {
+  const techMod = milTechModifier(input.milLv);
+  const generalMod = input.general / 50;
+  const supplyMod = input.army.supply / 100;
+  return input.army.size * (input.army.morale / 100) * (input.army.training / 100) * (input.army.equipment / 100) * techMod * generalMod * supplyMod * input.terrainMod;
+}
+function computeRebellion(input) {
+  const cultureMod = input.cultureDiff ? 1.5 : 1;
+  let religionMod = 1;
+  if (input.religionDiff) {
+    religionMod = input.religionPolicy === "tolerant" ? 1 : input.religionPolicy === "state" ? 1.3 : 2;
+  }
+  const garrisonMod = clamp(1 - input.garrison / 1e3, 0.3, 1);
+  const stabMod = clamp((100 - input.stability) / 50, 0.5, 1.5);
+  return input.unrest * cultureMod * religionMod * garrisonMod * stabMod;
+}
+function safeNonNegative(value) {
+  return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+function resolveBattle(attackerPower, defenderPower, attackerSize, defenderSize) {
+  const attPower = safeNonNegative(attackerPower);
+  const defPower = safeNonNegative(defenderPower);
+  const attSize = safeNonNegative(attackerSize);
+  const defSize = safeNonNegative(defenderSize);
+  const totalPower = attPower + defPower;
+  if (totalPower <= 0) {
+    return { progressDelta: 0, attackerLoss: 0, defenderLoss: 0, attackerMoraleDelta: 0, defenderMoraleDelta: 0 };
+  }
+  const ratio = attPower / totalPower;
+  const rawDelta = (ratio - 0.5) * 60;
+  const progressDelta = ratio === 0.5 ? 0 : ratio > 0.5 ? Math.max(rawDelta, 3) : Math.min(rawDelta, -3);
+  const baseLoss = 0.05;
+  const attackerLoss = clamp(defPower / Math.max(attPower, 1) * baseLoss * attSize, 0, attSize);
+  const defenderLoss = clamp(attPower / Math.max(defPower, 1) * baseLoss * defSize, 0, defSize);
+  return {
+    progressDelta,
+    attackerLoss,
+    defenderLoss,
+    attackerMoraleDelta: -5,
+    defenderMoraleDelta: -5
+  };
+}
+function warCostPerTurn(armySize2) {
+  return {
+    gold: armySize2 * 0.5,
+    food: armySize2 * 1,
+    exhaustionDelta: 2,
+    stabilityDelta: -1,
+    attrition: armySize2 * 0.02
+  };
+}
+function relationDrift(treaty, borderClash, threat, commonEnemy) {
+  let d = 0;
+  if (treaty === "trade") d += 2;
+  if (treaty === "alliance") d += 1;
+  if (borderClash) d -= 3;
+  d -= threat / 20;
+  if (commonEnemy) d += 3;
+  return d;
+}
+function computeThreat(selfMil, otherMil, otherProvinceCount, relation) {
+  const milPart = otherMil / Math.max(selfMil, 1) * 30;
+  const provPart = otherProvinceCount / 10 * 20;
+  const relPart = -relation / 2;
+  return clamp(milPart + provPart + relPart, 0, 100);
+}
+function computeSciPt(scholarCount, libraryCount, technocracyActive) {
+  const base = scholarCount * 0.5 + libraryCount * 2;
+  return technocracyActive ? base * 1.25 : base;
+}
+function assimilationDelta(roadCount, culturePolicy, efficiency, cultureDiff, farFromCapital) {
+  let d = roadCount * 1;
+  d += culturePolicy === "assimilate" ? 2 : 0;
+  d += efficiency / 50;
+  if (cultureDiff) d -= 1;
+  if (farFromCapital) d -= 1;
+  return d;
+}
+function loyaltyDelta(stability, assimilation, hasGarrison, unrest, welfareActive) {
+  let d = (stability - 50) / 30;
+  d += (assimilation - 50) / 30;
+  if (hasGarrison) d += 5;
+  d -= unrest / 10;
+  if (welfareActive) d += 3;
+  return d;
+}
+function activateTendency(tendency, threshold = 70) {
+  const out = [];
+  for (const k of Object.keys(tendency)) {
+    if (tendency[k] >= threshold) out.push(k);
+  }
+  return out;
+}
+function factionWeightedSat(factions) {
+  let weighted = 0, totalPower = 0;
+  for (const f of factions) {
+    weighted += f.power * f.satisfaction;
+    totalPower += f.power;
+  }
+  const avgSat = factions.length ? factions.reduce((s, f) => s + f.satisfaction, 0) / factions.length : 50;
+  return { weighted, totalPower, avgSat };
+}
+var TERRAIN_COMBAT_MOD = {
+  plain: 1,
+  hill: 1.1,
+  mountain: 1.3,
+  coast: 0.9,
+  forest: 1.1,
+  desert: 0.8,
+  tundra: 0.7,
+  jungle: 0.9,
+  swamp: 0.8,
+  ocean: 1,
+  island: 1
+};
+
+// src/data/buildings.ts
+var BUILDINGS = {
+  farm: {
+    id: "farm",
+    name: "\u519C\u7530",
+    description: "\u63D0\u5347\u7CAE\u98DF\u4EA7\u91CF\u3002\u5730\u5F62\u9002\u914D\uFF1A\u5E73\u539F\u6700\u4F73\u3002",
+    costGold: 50,
+    costWood: 20,
+    costIron: 0,
+    costAction: 1,
+    yield: { food: 50 },
+    terrainMod: { plain: 1.5, hill: 0.8, mountain: 0.3, coast: 1, forest: 0.6, desert: 0.3 },
+    maxPerProvince: 5
+  },
+  road: {
+    id: "road",
+    name: "\u9053\u8DEF",
+    description: "\u63D0\u5347\u7A0E\u6536\u6548\u7387\u4E0E\u540C\u5316\u901F\u5EA6\uFF0C\u8FDE\u63A5\u7701\u4EFD\u3002",
+    costGold: 40,
+    costWood: 30,
+    costIron: 0,
+    costAction: 1,
+    yield: { adminPt: 1, influence: 1 },
+    terrainMod: { plain: 1.2, hill: 0.8, mountain: 0.5, coast: 1, forest: 0.7, desert: 0.5 },
+    maxPerProvince: 3
+  },
+  market: {
+    id: "market",
+    name: "\u5E02\u573A",
+    description: "\u63D0\u5347\u8D38\u6613\u6536\u5165\u4E0E\u5546\u4EBA\u6EE1\u610F\u5EA6\u3002",
+    costGold: 80,
+    costWood: 30,
+    costIron: 10,
+    costAction: 1,
+    yield: { gold: 30, influence: 2 },
+    terrainMod: { plain: 1, hill: 1, mountain: 0.8, coast: 1.3, forest: 0.9, desert: 0.7 },
+    maxPerProvince: 3
+  },
+  barracks: {
+    id: "barracks",
+    name: "\u5175\u8425",
+    description: "\u63D0\u5347\u5F81\u5175\u901F\u5EA6\u4E0E\u519B\u4E8B\u8865\u7ED9\uFF0C\u519B\u65B9\u6EE1\u610F\u5EA6\u3002",
+    costGold: 100,
+    costWood: 40,
+    costIron: 30,
+    costAction: 1,
+    yield: { supply: 20 },
+    terrainMod: {},
+    maxPerProvince: 2
+  },
+  mine: {
+    id: "mine",
+    name: "\u77FF\u5C71",
+    description: "\u4EA7\u51FA\u94C1\u77FF\u4E0E\u5C11\u91CF\u91D1\u3002\u4EC5\u5C71\u5730/\u4E18\u9675\u9AD8\u4EA7\u3002",
+    costGold: 60,
+    costWood: 30,
+    costIron: 0,
+    costAction: 1,
+    yield: { iron: 15, gold: 10 },
+    terrainMod: { mountain: 1.5, hill: 1.2, plain: 0.3, coast: 0.5, forest: 0.6, desert: 0.4 },
+    maxPerProvince: 3
+  },
+  library: {
+    id: "library",
+    name: "\u5B66\u9662",
+    description: "\u4EA7\u51FA\u79D1\u7814\u70B9\uFF0C\u63D0\u5347\u5B66\u8005\u6EE1\u610F\u5EA6\u3002",
+    costGold: 120,
+    costWood: 20,
+    costIron: 10,
+    costAction: 1,
+    yield: { sciPt: 3 },
+    terrainMod: {},
+    prereqTech: "admin_lv2",
+    maxPerProvince: 2
+  },
+  temple: {
+    id: "temple",
+    name: "\u795E\u6BBF",
+    description: "\u63D0\u5347\u795E\u804C\u6EE1\u610F\u5EA6\u3001\u7A33\u5B9A\u5EA6\u3001\u540C\u5316\u5EA6\u3002",
+    costGold: 90,
+    costWood: 30,
+    costIron: 0,
+    costAction: 1,
+    yield: { influence: 3, adminPt: 1 },
+    terrainMod: {},
+    maxPerProvince: 2
+  },
+  courthouse: {
+    id: "courthouse",
+    name: "\u6CD5\u9662",
+    description: "\u964D\u4F4E\u8150\u8D25\u3001\u63D0\u5347\u884C\u653F\u80FD\u529B\u4E0E\u53EF\u7BA1\u7701\u6570\u3002",
+    costGold: 150,
+    costWood: 20,
+    costIron: 20,
+    costAction: 2,
+    yield: { adminPt: 3 },
+    terrainMod: {},
+    prereqTech: "admin_lv3",
+    maxPerProvince: 1
+  },
+  wall: {
+    id: "wall",
+    name: "\u57CE\u5899",
+    description: "\u63D0\u5347\u7701\u4EFD\u9632\u5B88\u5730\u5F62\u4FEE\u6B63\uFF0C\u964D\u4F4E\u53DB\u4E71\u3002",
+    costGold: 110,
+    costWood: 50,
+    costIron: 40,
+    costAction: 1,
+    yield: { supply: 5 },
+    terrainMod: {},
+    maxPerProvince: 1
+  },
+  // ── B 扩展：11 个新建筑，扩到 20 种 ──
+  aqueduct: {
+    id: "aqueduct",
+    name: "\u5F15\u6E20",
+    description: "\u5F15\u6C34\u704C\u6E89\uFF0C\u5E73\u539F\u4E0E\u4E18\u9675\u7CAE\u4EA7\u5927\u589E\u3002",
+    costGold: 90,
+    costWood: 40,
+    costIron: 0,
+    costAction: 1,
+    yield: { food: 8 },
+    terrainMod: { plain: 1.4, hill: 1.3 },
+    prereqTech: "agri_lv2",
+    maxPerProvince: 1
+  },
+  workshop: {
+    id: "workshop",
+    name: "\u5DE5\u574A",
+    description: "\u624B\u5DE5\u4E1A\u805A\u96C6\uFF0C\u4EA7\u51FA\u6728\u6750\u4E0E\u5C11\u91CF\u7A0E\u6536\u3002",
+    costGold: 80,
+    costWood: 30,
+    costIron: 10,
+    costAction: 1,
+    yield: { wood: 6, gold: 4 },
+    terrainMod: { plain: 1.2, hill: 1.1 },
+    maxPerProvince: 2
+  },
+  academy: {
+    id: "academy",
+    name: "\u5B66\u9662",
+    description: "\u57F9\u517B\u5B66\u8005\uFF0C\u5927\u5E45\u63D0\u5347\u79D1\u7814\u70B9\u3002",
+    costGold: 140,
+    costWood: 30,
+    costIron: 0,
+    costAction: 2,
+    yield: { sciPt: 6, adminPt: 1 },
+    terrainMod: {},
+    prereqTech: "admin_lv3",
+    maxPerProvince: 1
+  },
+  relay_station: {
+    id: "relay_station",
+    name: "\u9A7F\u7AD9",
+    description: "\u63D0\u5347\u884C\u653F\u6548\u7387\u4E0E\u5F71\u54CD\u529B\u4F20\u64AD\u3002",
+    costGold: 60,
+    costWood: 25,
+    costIron: 5,
+    costAction: 1,
+    yield: { adminPt: 2, influence: 1 },
+    terrainMod: { plain: 1.2 },
+    maxPerProvince: 1
+  },
+  mint: {
+    id: "mint",
+    name: "\u94F8\u5E01\u5382",
+    description: "\u7A33\u5B9A\u5E01\u503C\uFF0C\u63D0\u5347\u7A0E\u6536\u4F46\u7565\u589E\u8150\u8D25\u3002",
+    costGold: 160,
+    costWood: 20,
+    costIron: 40,
+    costAction: 2,
+    yield: { gold: 12 },
+    terrainMod: {},
+    prereqTech: "admin_lv2",
+    maxPerProvince: 1
+  },
+  clinic: {
+    id: "clinic",
+    name: "\u533B\u7F72",
+    description: "\u964D\u4F4E\u75AB\u75C5\u635F\u5931\uFF0C\u63D0\u5347\u4EBA\u53E3\u589E\u957F\u3002",
+    costGold: 100,
+    costWood: 20,
+    costIron: 0,
+    costAction: 1,
+    yield: { adminPt: 1, food: 2 },
+    terrainMod: {},
+    prereqTech: "admin_lv2",
+    maxPerProvince: 1
+  },
+  granary: {
+    id: "granary",
+    name: "\u7CAE\u4ED3",
+    description: "\u50A8\u7CAE\u5907\u8352\uFF0C\u63D0\u5347\u7CAE\u98DF\u4E0A\u9650\u4E0E\u7A33\u5B9A\u5EA6\u3002",
+    costGold: 70,
+    costWood: 40,
+    costIron: 0,
+    costAction: 1,
+    yield: { food: 5 },
+    terrainMod: {},
+    maxPerProvince: 2
+  },
+  port: {
+    id: "port",
+    name: "\u519B\u6E2F",
+    description: "\u6CBF\u6D77\u4E0E\u6CB3\u6D41\u7701\u4EFD\u53EF\u5EFA\uFF0C\u63D0\u5347\u8865\u7ED9\u4E0E\u8D38\u6613\u3002",
+    costGold: 120,
+    costWood: 50,
+    costIron: 20,
+    costAction: 2,
+    yield: { supply: 8, gold: 6, influence: 1 },
+    terrainMod: { coast: 1.5, island: 1.3 },
+    maxPerProvince: 1
+  },
+  lighthouse: {
+    id: "lighthouse",
+    name: "\u706F\u5854",
+    description: "\u63D0\u5347\u6D77\u4E0A\u8D38\u6613\u6536\u5165\u4E0E\u5F71\u54CD\u529B\u3002",
+    costGold: 90,
+    costWood: 30,
+    costIron: 10,
+    costAction: 1,
+    yield: { gold: 5, influence: 2 },
+    terrainMod: { coast: 1.4, island: 1.5 },
+    prereqTech: "admin_lv2",
+    maxPerProvince: 1
+  },
+  shrine: {
+    id: "shrine",
+    name: "\u795E\u50CF",
+    description: "\u63D0\u5347\u5408\u6CD5\u6027\u4E0E\u795E\u804C\u6EE1\u610F\u5EA6\u3002",
+    costGold: 80,
+    costWood: 20,
+    costIron: 10,
+    costAction: 1,
+    yield: { influence: 2 },
+    terrainMod: {},
+    maxPerProvince: 1
+  },
+  gardens: {
+    id: "gardens",
+    name: "\u56ED\u6797",
+    description: "\u7687\u5BB6\u56ED\u6797\uFF0C\u63D0\u5347\u7A33\u5B9A\u5EA6\u4E0E\u5A01\u671B\u3002",
+    costGold: 130,
+    costWood: 30,
+    costIron: 0,
+    costAction: 2,
+    yield: { influence: 3, adminPt: 1 },
+    terrainMod: { plain: 1.2 },
+    maxPerProvince: 1
+  },
+  // ── P3 质变节点：Lv6+ 科技解锁的高级建筑（每省限 1，强收益但高门槛）──
+  great_library: {
+    id: "great_library",
+    name: "\u4E07\u5377\u697C",
+    description: "\u6587\u5316 Lv6 \u89E3\u9501\u3002\u79D1\u7814\u70B9\u4EA7\u51FA\u7FFB\u500D\uFF0C\u5F71\u54CD\u529B\u8F90\u5C04\u90BB\u90A6\u3002",
+    costGold: 400,
+    costWood: 100,
+    costIron: 20,
+    costAction: 3,
+    yield: { sciPt: 15, influence: 8, adminPt: 2 },
+    terrainMod: {},
+    prereqTech: "culture_lv6",
+    maxPerProvince: 1
+  },
+  arsenal: {
+    id: "arsenal",
+    name: "\u6B66\u5E93",
+    description: "\u519B\u4E8B Lv6 \u89E3\u9501\u3002\u88C5\u5907\u4E0E\u8865\u7ED9\u5927\u589E\uFF0C\u519B\u65B9\u6EE1\u610F\u5EA6\u6FC0\u589E\u3002",
+    costGold: 500,
+    costWood: 80,
+    costIron: 120,
+    costAction: 3,
+    yield: { supply: 20, adminPt: 1 },
+    terrainMod: {},
+    prereqTech: "mil_lv6",
+    maxPerProvince: 1
+  },
+  granary_empire: {
+    id: "granary_empire",
+    name: "\u5E1D\u56FD\u7CAE\u4ED3",
+    description: "\u519C\u4E1A Lv6 \u89E3\u9501\u3002\u7CAE\u50A8\u767B\u9876\uFF0C\u65F1\u6D9D\u4FDD\u6536\uFF0C\u4EBA\u53E3\u589E\u957F\u52A0\u901F\u3002",
+    costGold: 450,
+    costWood: 150,
+    costIron: 0,
+    costAction: 3,
+    yield: { food: 40, adminPt: 1 },
+    terrainMod: { plain: 1.3 },
+    prereqTech: "agri_lv6",
+    maxPerProvince: 1
+  },
+  cathedral: {
+    id: "cathedral",
+    name: "\u5927\u5723\u5802",
+    description: "\u884C\u653F Lv6 \u89E3\u9501\u3002\u5408\u6CD5\u6027\u6839\u57FA\u7A33\u56FA\uFF0C\u8150\u8D25\u5927\u964D\uFF0C\u540C\u5316\u52A0\u901F\u3002",
+    costGold: 600,
+    costWood: 80,
+    costIron: 60,
+    costAction: 3,
+    yield: { influence: 6, adminPt: 4 },
+    terrainMod: {},
+    prereqTech: "admin_lv6",
+    maxPerProvince: 1
+  },
+  // ── D3 扩充：+16 建筑到 40，每建筑含前置/差异化效果/地形适配 ──
+  smithy: {
+    id: "smithy",
+    name: "\u94C1\u5320\u94FA",
+    description: "\u953B\u94C1\u4E3A\u5668\uFF0C\u4EA7\u94C1\u4E0E\u88C5\u5907\u8865\u7ED9\uFF0C\u519B\u65B9\u4F9D\u8D56\u3002",
+    costGold: 90,
+    costWood: 20,
+    costIron: 20,
+    costAction: 1,
+    yield: { iron: 8, supply: 4 },
+    terrainMod: { mountain: 1.3, hill: 1.2 },
+    maxPerProvince: 2
+  },
+  canal_wharf: {
+    id: "canal_wharf",
+    name: "\u6F15\u8FD0\u7801\u5934",
+    description: "\u5E73\u539F\u6CB3\u6D41\u7701\u4EFD\u8D38\u6613\u67A2\u7EBD\uFF0C\u91D1\u5E01\u4E0E\u5F71\u54CD\u529B\u53CC\u5347\u3002",
+    costGold: 140,
+    costWood: 50,
+    costIron: 10,
+    costAction: 2,
+    yield: { gold: 15, influence: 2 },
+    terrainMod: { plain: 1.4, coast: 1.3 },
+    prereqTech: "admin_lv2",
+    maxPerProvince: 1
+  },
+  city_wall: {
+    id: "city_wall",
+    name: "\u57CE\u5899\u52A0\u56FA",
+    description: "\u52A0\u56FA\u57CE\u9632\uFF0C\u53DB\u4E71\u4E0E\u5165\u4FB5\u62B5\u6297\u5927\u589E\u3002",
+    costGold: 180,
+    costWood: 60,
+    costIron: 50,
+    costAction: 2,
+    yield: { supply: 8 },
+    terrainMod: {},
+    prereqTech: "mil_lv2",
+    maxPerProvince: 1
+  },
+  scholar_academy: {
+    id: "scholar_academy",
+    name: "\u4E66\u9662",
+    description: "\u805A\u8D24\u8BB2\u5B66\uFF0C\u79D1\u7814\u4E0E\u540C\u5316\u53CC\u5347\uFF0C\u5B66\u8005\u5411\u5F80\u3002",
+    costGold: 160,
+    costWood: 40,
+    costIron: 0,
+    costAction: 2,
+    yield: { sciPt: 5, adminPt: 2 },
+    terrainMod: { plain: 1.1 },
+    prereqTech: "admin_lv3",
+    maxPerProvince: 1
+  },
+  post_house: {
+    id: "post_house",
+    name: "\u9A7F\u9986",
+    description: "\u901A\u653F\u4EE4\u8FBE\u8FB9\u8FDC\uFF0C\u884C\u653F\u4E0E\u540C\u5316\u52A0\u901F\u3002",
+    costGold: 70,
+    costWood: 30,
+    costIron: 5,
+    costAction: 1,
+    yield: { adminPt: 2, influence: 1 },
+    terrainMod: { plain: 1.2, hill: 0.9 },
+    maxPerProvince: 2
+  },
+  silo: {
+    id: "silo",
+    name: "\u7B52\u4ED3",
+    description: "\u6DF1\u50A8\u7CAE\uFF0C\u65F1\u6D9D\u4FDD\u6536\uFF0C\u7A33\u5B9A\u5EA6\u5347\u3002",
+    costGold: 100,
+    costWood: 50,
+    costIron: 0,
+    costAction: 1,
+    yield: { food: 8 },
+    terrainMod: { plain: 1.2 },
+    maxPerProvince: 2
+  },
+  coin_workshop: {
+    id: "coin_workshop",
+    name: "\u94F8\u5E01\u5DE5\u574A",
+    description: "\u79C1\u8425\u94F8\u5E01\uFF0C\u91D1\u5E01\u4EA7\u51FA\u4F46\u8150\u8D25\u7565\u5347\u3002",
+    costGold: 130,
+    costWood: 10,
+    costIron: 30,
+    costAction: 2,
+    yield: { gold: 10 },
+    terrainMod: {},
+    prereqTech: "admin_lv2",
+    maxPerProvince: 1
+  },
+  apothecary: {
+    id: "apothecary",
+    name: "\u836F\u94FA",
+    description: "\u9632\u75AB\u795B\u75C5\uFF0C\u4EBA\u53E3\u589E\u957F\u4E0E\u7A33\u5B9A\u5EA6\u5347\u3002",
+    costGold: 110,
+    costWood: 20,
+    costIron: 0,
+    costAction: 1,
+    yield: { adminPt: 1, food: 3 },
+    terrainMod: {},
+    prereqTech: "admin_lv2",
+    maxPerProvince: 1
+  },
+  watchtower: {
+    id: "watchtower",
+    name: "\u671B\u697C",
+    description: "\u9884\u8B66\u53DB\u4E71\u4E0E\u5165\u4FB5\uFF0C\u519B\u65B9\u6EE1\u610F\u5EA6\u5347\u3002",
+    costGold: 60,
+    costWood: 30,
+    costIron: 10,
+    costAction: 1,
+    yield: { supply: 3 },
+    terrainMod: { hill: 1.3, mountain: 1.4 },
+    maxPerProvince: 2
+  },
+  guild_hall: {
+    id: "guild_hall",
+    name: "\u4F1A\u9986",
+    description: "\u5546\u56E2\u8BAE\u4E8B\u4E4B\u6240\uFF0C\u91D1\u5E01\u4E0E\u5546\u4EBA\u6EE1\u610F\u5EA6\u5347\u3002",
+    costGold: 150,
+    costWood: 40,
+    costIron: 20,
+    costAction: 2,
+    yield: { gold: 12, influence: 2 },
+    terrainMod: { plain: 1.2, coast: 1.3 },
+    prereqTech: "admin_lv2",
+    maxPerProvince: 1
+  },
+  armory: {
+    id: "armory",
+    name: "\u519B\u68B0\u5E93",
+    description: "\u50A8\u5175\u5668\u7532\u80C4\uFF0C\u88C5\u5907\u4E0E\u8865\u7ED9\u5927\u5347\u3002",
+    costGold: 200,
+    costWood: 50,
+    costIron: 80,
+    costAction: 2,
+    yield: { supply: 12 },
+    terrainMod: {},
+    prereqTech: "mil_lv2",
+    maxPerProvince: 1
+  },
+  observatory: {
+    id: "observatory",
+    name: "\u89C2\u8C61\u53F0",
+    description: "\u5BDF\u661F\u8FB0\u5B9A\u5386\u6CD5\uFF0C\u79D1\u7814\u4E0E\u5408\u6CD5\u6027\u5347\u3002",
+    costGold: 180,
+    costWood: 30,
+    costIron: 10,
+    costAction: 2,
+    yield: { sciPt: 4, influence: 3 },
+    terrainMod: { mountain: 1.3, hill: 1.2 },
+    prereqTech: "admin_lv3",
+    maxPerProvince: 1
+  },
+  granary_royal: {
+    id: "granary_royal",
+    name: "\u738B\u5BB6\u7CAE\u4ED3",
+    description: "\u738B\u5BA4\u76F4\u8F96\u50A8\u7CAE\uFF0C\u65F1\u6D9D\u4FDD\u6536\uFF0C\u5408\u6CD5\u5347\u3002",
+    costGold: 220,
+    costWood: 80,
+    costIron: 10,
+    costAction: 2,
+    yield: { food: 15, adminPt: 1 },
+    terrainMod: { plain: 1.2 },
+    prereqTech: "agri_lv2",
+    maxPerProvince: 1
+  },
+  trade_post: {
+    id: "trade_post",
+    name: "\u8D38\u6613\u7AD9",
+    description: "\u8FB9\u7586\u4E92\u5E02\uFF0C\u91D1\u5E01\u4E0E\u5F71\u54CD\u529B\u5347\u4F46\u9700\u9A7B\u519B\u3002",
+    costGold: 100,
+    costWood: 30,
+    costIron: 10,
+    costAction: 1,
+    yield: { gold: 8, influence: 2 },
+    terrainMod: { hill: 1.2, desert: 0.8 },
+    maxPerProvince: 2
+  },
+  monastery: {
+    id: "monastery",
+    name: "\u4FEE\u9053\u9662",
+    description: "\u6E05\u4FEE\u4E4B\u6240\uFF0C\u795E\u804C\u6EE1\u610F\u5EA6\u4E0E\u7A33\u5B9A\u5EA6\u5347\u3002",
+    costGold: 120,
+    costWood: 40,
+    costIron: 0,
+    costAction: 2,
+    yield: { influence: 3, adminPt: 1 },
+    terrainMod: { hill: 1.2, mountain: 1.3 },
+    maxPerProvince: 1
+  },
+  irrigation_works: {
+    id: "irrigation_works",
+    name: "\u6C34\u5229\u5DE5\u7A0B",
+    description: "\u6C9F\u6E20\u7EB5\u6A2A\uFF0C\u5E73\u539F\u7CAE\u4EA7\u7FFB\u500D\uFF0C\u9700\u519C\u4E1A Lv3\u3002",
+    costGold: 200,
+    costWood: 80,
+    costIron: 10,
+    costAction: 2,
+    yield: { food: 25 },
+    terrainMod: { plain: 1.6, hill: 1 },
+    prereqTech: "agri_lv3",
+    maxPerProvince: 1
+  },
+  // ── D2 扩充：2 个质变建筑，绑定 Lv8 科技解锁 ──
+  fertilizer_plant: {
+    id: "fertilizer_plant",
+    name: "\u5316\u80A5\u5382",
+    description: "\u519C\u4E1A Lv8 \u89E3\u9501\u3002\u5316\u5B66\u80A5\u6599\u4F7F\u7CAE\u4EA7 \xD71.5\uFF0C\u5E73\u539F\u98DE\u8DC3\u3002",
+    costGold: 600,
+    costWood: 100,
+    costIron: 80,
+    costAction: 3,
+    yield: { food: 60 },
+    terrainMod: { plain: 1.5, hill: 1.2 },
+    prereqTech: "agri_lv8",
+    maxPerProvince: 1
+  },
+  mobilization_camp: {
+    id: "mobilization_camp",
+    name: "\u603B\u52A8\u5458\u8425",
+    description: "\u519B\u4E8B Lv8 \u89E3\u9501\u3002\u5168\u56FD\u52A8\u5458\uFF0C\u5F81\u5175 \xD72\uFF0C\u519B\u65B9\u6EE1\u610F\u5EA6\u767B\u9876\u3002",
+    costGold: 700,
+    costWood: 120,
+    costIron: 150,
+    costAction: 3,
+    yield: { supply: 30, adminPt: 2 },
+    terrainMod: {},
+    prereqTech: "mil_lv8",
+    maxPerProvince: 1
+  }
+};
+var BUILDING_LIST = Object.values(BUILDINGS);
+
+// src/data/trade-routes.ts
+var TRADE_ROUTES = [
+  {
+    id: "route_silk_road",
+    name: "\u4E1D\u7EF8\u4E4B\u8DEF",
+    description: "\u6A2A\u8D2F\u4E1C\u897F\u7684\u5546\u9053\uFF0C\u8FD0\u4E1D\u7EF8\u9999\u6599\u3002",
+    endpoints: ["p03", "p15"],
+    costGold: 300,
+    prereqAdminLevel: 3,
+    yield: { gold: 60, influence: 4 },
+    length: "long",
+    throughTerrain: ["desert", "mountain"]
+  },
+  {
+    id: "route_mediterranean",
+    name: "\u5730\u4E2D\u6D77\u5546\u8DEF",
+    description: "\u8FDE\u63A5\u5730\u4E2D\u6D77\u5404\u6E2F\u7684\u6D77\u4E0A\u5546\u8DEF\u3002",
+    endpoints: ["p01", "p08"],
+    costGold: 180,
+    prereqAdminLevel: 2,
+    yield: { gold: 40, influence: 3, food: 10 },
+    length: "medium"
+  },
+  {
+    id: "route_amber_road",
+    name: "\u7425\u73C0\u4E4B\u8DEF",
+    description: "\u5317\u65B9\u7425\u73C0\u5357\u8FD0\u7684\u53E4\u8001\u5546\u9053\u3002",
+    endpoints: ["p05", "p12"],
+    costGold: 120,
+    prereqAdminLevel: 2,
+    yield: { gold: 25, influence: 2 },
+    length: "medium"
+  },
+  {
+    id: "route_grain_route",
+    name: "\u7CAE\u9053",
+    description: "\u5185\u9646\u7CAE\u8FD0\u4E13\u7EBF\uFF0C\u4FDD\u969C\u4EAC\u5E08\u4F9B\u7ED9\u3002",
+    endpoints: ["p02", "p01"],
+    costGold: 80,
+    prereqAdminLevel: 1,
+    yield: { gold: 15, influence: 1, food: 30 },
+    length: "short"
+  },
+  {
+    id: "route_iron_route",
+    name: "\u94C1\u6599\u5546\u8DEF",
+    description: "\u94C1\u77FF\u4EA7\u5730\u5230\u51B6\u70BC\u4E2D\u5FC3\u7684\u8FD0\u8F93\u7EBF\u3002",
+    endpoints: ["p07", "p04"],
+    costGold: 100,
+    prereqAdminLevel: 2,
+    yield: { gold: 20, influence: 1 },
+    length: "short"
+  },
+  {
+    id: "route_salt_road",
+    name: "\u76D0\u9053",
+    description: "\u76D0\u8FD0\u4E13\u7EBF\uFF0C\u6C11\u751F\u521A\u9700\u3002",
+    endpoints: ["p09", "p03"],
+    costGold: 90,
+    prereqAdminLevel: 1,
+    yield: { gold: 18, influence: 1, food: 5 },
+    length: "short"
+  },
+  {
+    id: "route_luxury_route",
+    name: "\u5962\u4F88\u54C1\u5546\u8DEF",
+    description: "\u8FD0\u9001\u4E1D\u7EF8\u9999\u6599\u5B9D\u77F3\u7684\u9AD8\u7AEF\u5546\u8DEF\u3002",
+    endpoints: ["p15", "p06"],
+    costGold: 220,
+    prereqAdminLevel: 3,
+    yield: { gold: 50, influence: 5 },
+    length: "medium"
+  },
+  {
+    id: "route_frontier_trade",
+    name: "\u8FB9\u5173\u4E92\u5E02",
+    description: "\u4E0E\u8FB9\u5883\u6C11\u65CF\u7684\u4E92\u5E02\u8D38\u6613\u3002",
+    endpoints: ["p10", "p14"],
+    costGold: 70,
+    prereqAdminLevel: 1,
+    yield: { gold: 12, influence: 2 },
+    length: "short"
+  }
+];
+var TRADE_ROUTE_BY_ID = Object.fromEntries(
+  TRADE_ROUTES.map((r) => [r.id, r])
+);
+var TRADE_ROUTE_IDS = TRADE_ROUTES.map((r) => r.id);
+var TRADE_ROUTE_COUNT = TRADE_ROUTES.length;
+var LENGTH_MOD = {
+  short: 1,
+  medium: 1.3,
+  long: 1.6
+};
+
+// src/engine/tradeNetwork.ts
+var contracts = [
+  {
+    id: "grain_import",
+    name: "\u7CAE\u98DF\u8F93\u5165\u7EBF",
+    description: "\u8FD0\u56DE\u53E3\u7CAE\uFF0C\u517C\u6536\u6CBF\u9014\u5546\u7A0E\u3002",
+    costGold: 80,
+    prereqAdminLevel: 1,
+    length: "short",
+    yield: { gold: 15, food: 30, influence: 1 }
+  },
+  {
+    id: "grain_export",
+    name: "\u7CAE\u98DF\u8F93\u51FA\u7EBF",
+    description: "\u6BCF\u5E74\u4EA4\u4ED8\u7CAE\u50A8\uFF0C\u6362\u53D6\u8D27\u6B3E\u4E0E\u5F71\u54CD\u529B\u3002",
+    costGold: 120,
+    prereqAdminLevel: 1,
+    length: "medium",
+    yield: { gold: 50, food: -45, influence: 3 }
+  }
+];
+function connect(contract, start, end) {
+  return { ...contract, id: [contract.id, start, end].join(":"), endpoints: [start, end] };
+}
+function tradeRouteById(id) {
+  if (Object.prototype.hasOwnProperty.call(TRADE_ROUTE_BY_ID, id)) return TRADE_ROUTE_BY_ID[id];
+  if (typeof id !== "string") return;
+  const parts = id.split(":");
+  if (parts.length !== 3 || !parts[1] || !parts[2] || parts[1] === parts[2]) return;
+  const contract = contracts.find((entry) => entry.id === parts[0]);
+  return contract && connect(contract, parts[1], parts[2]);
+}
+function marketRank(province) {
+  const coastal = province.terrain === "coast" || province.terrain === "island";
+  return Number(coastal) * 2 + Number(province.isCapital);
+}
+function tradeOffers(state, nation) {
+  if (state.provinces.p01) return TRADE_ROUTES;
+  const markets = /* @__PURE__ */ new Map();
+  for (const p of Object.values(state.provinces)) {
+    if (p.terrain === "ocean") continue;
+    const previous = markets.get(p.ownerId);
+    if (!previous || marketRank(p) > marketRank(previous) || marketRank(p) === marketRank(previous) && p.id < previous.id) {
+      markets.set(p.ownerId, p);
+    }
+  }
+  const home = markets.get(nation.id);
+  if (!home) return [];
+  const distance = (p) => (p.x - home.x) ** 2 + (p.y - home.y) ** 2;
+  const contacts = new Map(state.relations.filter((r) => r.from === nation.id).map((r) => [r.to, r]));
+  const marketsAbroad = [...markets.values()].filter((p) => contacts.has(p.ownerId) && state.nations[p.ownerId] && !state.nations[p.ownerId].defeated);
+  const accessible = (p) => {
+    const r = contacts.get(p.ownerId);
+    return Number(r.treaty === "trade" || r.treaty === "alliance" || r.treaty === "none" && r.relation >= 0);
+  };
+  marketsAbroad.sort((a, b) => accessible(b) - accessible(a) || distance(a) - distance(b) || a.id.localeCompare(b.id));
+  const pactPartners = new Set(state.diplomaticAccords.filter((a) => a.agenda === "security" && a.expiresTurn >= state.turn && (a.partyA === nation.id || a.partyB === nation.id)).map((a) => a.partyA === nation.id ? a.partyB : a.partyA));
+  return marketsAbroad.filter((port, i) => i < 3 || pactPartners.has(port.ownerId)).flatMap((port) => contracts.map((contract) => connect(contract, home.id, port.id)));
+}
+function routeAccessBlocker(def, state, nation) {
+  const [start, end] = def.endpoints.map((id) => state.provinces[id]);
+  if (!start || !end) return "\u8DEF\u7EBF\u7AEF\u70B9\u7701\u4EFD\u4E0D\u5B58\u5728";
+  if (!def.id.includes(":")) return start.ownerId === nation.id || end.ownerId === nation.id ? null : "\u4E24\u7AEF\u5747\u4E0D\u5F52\u672C\u56FD";
+  if (start.ownerId !== nation.id) return "\u8D77\u8FD0\u5730\u5DF2\u6613\u4E3B";
+  if (end.ownerId === nation.id) return null;
+  const relation = state.relations.find((r) => r.from === nation.id && r.to === end.ownerId);
+  if (state.nations[end.ownerId]?.defeated || !relation || !["trade", "alliance"].includes(relation.treaty)) return "\u9700\u4E0E\u5BF9\u65B9\u7B7E\u8BA2\u8D38\u6613\u534F\u5B9A";
+  return null;
+}
+function operatingRoutes(nation, state) {
+  return (nation.activeTradeRoutes ?? []).flatMap((entry) => {
+    const def = tradeRouteById(entry.routeId);
+    return def && !nation.embargoedRoutes?.includes(def.id) && !routeAccessBlocker(def, state, nation) ? [def] : [];
+  });
+}
+
+// src/engine/economy.ts
+function operatingAccounts(result) {
+  return {
+    income: { tax: Math.round(result.taxIncome), trade: Math.round(result.tradeIncome), building: Math.round(result.buildingIncome) },
+    expense: { military: Math.round(result.militaryExpense), corruption: Math.round(result.corruptionLoss) }
+  };
+}
+function taxIncomeAtRate(nation, provinces, rate) {
+  const taxEfficiency = (1 + nation.tech.admin * 0.06) * (nation.policyMods?.taxEffMod ?? 1);
+  const total = provinces.reduce((sum, p) => sum + computeTax({
+    population: p.population,
+    baseTaxRate: rate,
+    taxEfficiency,
+    stability: nation.government.stability,
+    corruption: nation.government.corruption,
+    assimilation: p.assimilation
+  }), 0);
+  return nation.civilWar?.active ? total * 0.7 : total;
+}
+function computeBuildingYield(buildingDefId, level, terrain) {
+  const totals = { gold: 0, food: 0, wood: 0, iron: 0, sciPt: 0, adminPt: 0, influence: 0, supply: 0 };
+  const definition = BUILDINGS[buildingDefId];
+  if (!definition) return totals;
+  const safeLevel = clamp(Math.round(level), 1, 3);
+  const multiplier = safeLevel * (definition.terrainMod[terrain] ?? 1);
+  for (const resource of Object.keys(totals)) {
+    totals[resource] = (definition.yield[resource] ?? 0) * multiplier;
+  }
+  return totals;
+}
+function computeBuildingYields(provs) {
+  const totals = { gold: 0, food: 0, wood: 0, iron: 0, sciPt: 0, adminPt: 0, influence: 0, supply: 0 };
+  for (const province of provs) {
+    for (const building of province.buildings) {
+      const instanceYield = computeBuildingYield(building.defId, building.level, province.terrain);
+      for (const resource of Object.keys(totals)) {
+        totals[resource] += instanceYield[resource];
+      }
+    }
+  }
+  return totals;
+}
+function settleEconomy(nation, state, provs, relations = state.relations) {
+  const result = settleEconomyPure(nation, state, provs, relations);
+  applyEconomyResult(nation, result);
+  return result;
+}
+function settleEconomyPure(nation, state, provs = provincesOf(nation.id, state.provinces), relations = state.relations) {
+  let foodProduced = 0;
+  let wood = 0, iron = 0, scholars = 0;
+  let dInfluence = 0;
+  const harvests = [];
+  const taxIncome = taxIncomeAtRate(nation, provs, nation.taxRate);
+  for (const p of provs) {
+    const peasants = p.classes.find((c) => c.classId === "peasants")?.count ?? 0;
+    scholars += p.classes.find((c) => c.classId === "scholars")?.count ?? 0;
+    const farms = p.buildings.filter((b) => b.defId === "farm").length;
+    const field = {
+      agriBase: p.agriBase,
+      peasantCount: peasants,
+      terrain: p.terrain,
+      agriLv: nation.tech.agri,
+      farmCount: farms
+    };
+    const harvest = computeFood(field);
+    foodProduced += harvest;
+    if (p.priorAgriBase !== void 0) {
+      const gain = harvest - computeFood({ ...field, agriBase: p.priorAgriBase });
+      harvests.push({ provinceId: p.id, food: gain * (nation.policyMods?.foodOutputMod ?? 1) });
+    }
+    wood += p.baseResources.wood ?? 0;
+    iron += p.baseResources.iron ?? 0;
+  }
+  const buildingYields = computeBuildingYields(provs);
+  const buildingIncome = buildingYields.gold;
+  foodProduced = (foodProduced + buildingYields.food) * (nation.policyMods?.foodOutputMod ?? 1);
+  wood += buildingYields.wood;
+  iron += buildingYields.iron;
+  dInfluence += buildingYields.influence;
+  const corruptionLoss = computeCorruptionLoss(taxIncome, nation.government.corruption);
+  const netTax = taxIncome - corruptionLoss;
+  const cm = nationalCharacterMods(nation.activeCharacterBonuses);
+  const marketCount = provs.reduce((s, p) => s + p.buildings.filter((b) => b.defId === "market").length, 0);
+  let tradeDeals = 0;
+  let tradeDepSafety = 1;
+  for (const r of relationsWithLivingPartners(state, nation.id, relations)) {
+    if (r.treaty !== "trade") continue;
+    tradeDeals++;
+    if (r.relation < 0) tradeDepSafety = Math.min(tradeDepSafety, 1 - r.tradeDep / 200);
+  }
+  const govDef = GOVERNMENTS[nation.government.type];
+  const tradeMod = (cm.tradeMod ?? 1) * (govDef?.perTurn?.tradeMod ?? 1);
+  const baseTrade = 80 + nation.tech.admin * 20;
+  let tradeIncome = computeTrade({
+    baseTrade,
+    marketCount,
+    tradeDealCount: tradeDeals,
+    tradeMod,
+    tradeDepSafety: Math.max(0.5, tradeDepSafety)
+  });
+  const shipments = [];
+  const armySize2 = nation.army.reduce((s, a) => s + a.size, 0);
+  const milCostMult = nation.tier === "D" ? 0.25 : 0.5;
+  const militaryExpense = armySize2 * milCostMult;
+  const subsidy = nation.tier === "D" ? 8 : 0;
+  const totalPop = provs.reduce((s, p) => s + p.population, 0);
+  const foodMilConsume = nation.tier === "D" ? armySize2 * 0.1 : totalPop < 50 ? 0 : armySize2 * 0.5;
+  const civilianRations = totalPop * 0.1;
+  const foodConsumed = foodMilConsume + civilianRations;
+  const routes = operatingRoutes(nation, state);
+  const imports = routes.reduce((sum, def) => sum + Math.max(0, def.yield.food ?? 0), 0);
+  foodProduced += imports;
+  const receipts = foodProduced + subsidy;
+  let routeInfluence = 0, exports = 0;
+  for (const def of routes) {
+    const yields = tradeRouteYield(def, nation);
+    if (yields.food < 0) {
+      const available = Math.max(0, Math.floor(nation.resources.food + receipts - foodConsumed - exports));
+      const delivered = Math.min(available, -yields.food);
+      const fulfilled = delivered / -yields.food;
+      yields.food = -delivered;
+      yields.gold *= fulfilled;
+      yields.influence = Math.floor(yields.influence * fulfilled);
+      exports += delivered;
+    }
+    tradeIncome += yields.gold;
+    routeInfluence += yields.influence;
+    const opening = nation.activeTradeRoutes.find((r) => r.routeId === def.id);
+    shipments.push({ routeId: def.id, ...yields, opened: opening?.establishedTurn === state.turn - 1 });
+  }
+  let contract;
+  const agreement = nation.grainContract;
+  if (agreement) {
+    const partner = state.nations[agreement.partnerId];
+    const atWar2 = relations.some((r) => r.from === nation.id && r.to === agreement.partnerId && r.treaty === "war");
+    const trading = validGrainContract(agreement) && partner && partner.id !== nation.id && !partner.defeated && !atWar2;
+    const available = Math.max(0, Math.floor(nation.resources.food + receipts - foodConsumed - exports));
+    const delivered = trading ? Math.min(available, agreement.quantity) : 0;
+    contract = {
+      partnerId: agreement.partnerId,
+      food: -delivered,
+      gold: 2 * delivered,
+      yearsLeft: trading ? Math.max(0, agreement.yearsLeft - 1) : 0
+    };
+    tradeIncome += contract.gold;
+    exports += delivered;
+  }
+  const income = netTax + tradeIncome + buildingIncome;
+  const dGold = income + Math.round(income * (cm.goldMod ?? 0) / 100) + subsidy - militaryExpense;
+  dInfluence += routeInfluence + nation.tech.culture * 0.5 * (nation.policyMods?.influenceMod ?? 1);
+  const researchProduced = computeSciPt(scholars, 0, false) + buildingYields.sciPt;
+  const finalAdminPt = 3 + Math.floor(nation.government.efficiency / 25) + buildingYields.adminPt;
+  const netFood = receipts - foodConsumed - exports;
+  return {
+    taxIncome,
+    tradeIncome,
+    buildingIncome,
+    corruptionLoss,
+    militaryExpense,
+    foodProduced,
+    foodConsumed,
+    woodProduced: wood,
+    ironProduced: iron,
+    ...shipments.length || harvests.length || contract ? { economicReturns: { ...contract && { contract }, routes: shipments, harvests, grainBalance: netFood } } : {},
+    grain: {
+      exports,
+      receipts,
+      civilianRations,
+      armyRations: foodMilConsume,
+      net: netFood,
+      shortageExpected: nation.resources.food + netFood < totalPop * 0.4
+    },
+    delta: {
+      gold: Math.max(-50 - nation.resources.gold, dGold),
+      wood,
+      iron,
+      influence: dInfluence,
+      adminPt: finalAdminPt - nation.resources.adminPt,
+      // 覆写转 delta
+      sciPt: Math.round(researchProduced * (cm.sciPtMod ?? 1) * (govDef?.perTurn?.sciPtMod ?? 1)),
+      supply: buildingYields.supply,
+      food: netFood
+    }
+  };
+}
+function applyEconomyResult(nation, result) {
+  const contract = result.economicReturns?.contract;
+  if (contract && nation.grainContract) {
+    if (contract.yearsLeft === 0) delete nation.grainContract;
+    else nation.grainContract = { ...nation.grainContract, yearsLeft: contract.yearsLeft };
+  }
+  nation.resources.gold += result.delta.gold;
+  nation.resources.food += result.delta.food;
+  nation.resources.wood += result.delta.wood;
+  nation.resources.iron += result.delta.iron;
+  nation.resources.influence += result.delta.influence;
+  nation.resources.adminPt += result.delta.adminPt;
+  nation.resources.sciPt += result.delta.sciPt;
+  nation.resources.supply += result.delta.supply;
+}
+function openingBlocker(nation, def, state) {
+  if (nation.activeTradeRoutes.some((r) => r.routeId === def.id)) return "\u5DF2\u5EFA\u7ACB";
+  const blocked = routeAccessBlocker(def, state, nation);
+  if (blocked) return blocked;
+  if (nation.tech.admin < def.prereqAdminLevel) return `\u9700\u884C\u653FLv${def.prereqAdminLevel}`;
+  return nation.resources.gold < def.costGold ? "\u91D1\u4E0D\u8DB3" : null;
+}
+function establishTradeRoute(nation, routeId, state) {
+  const def = tradeOffers(state, nation).find((r) => r.id === routeId);
+  if (!def) return { ok: false, reason: "\u8DEF\u7EBF\u4E0D\u5B58\u5728" };
+  const blocker = openingBlocker(nation, def, state);
+  if (blocker) return { ok: false, reason: blocker };
+  nation.resources.gold -= def.costGold;
+  nation.activeTradeRoutes.push({ routeId, establishedTurn: state.turn });
+  return { ok: true, routeName: def.name };
+}
+function tradeRouteYield(def, nation) {
+  const government = nation && GOVERNMENTS[nation.government.type];
+  const character = nation && nationalCharacterMods(nation.activeCharacterBonuses);
+  const multiplier = LENGTH_MOD[def.length] * (government?.perTurn?.tradeMod ?? 1) * (character?.tradeMod ?? 1);
+  return { gold: def.yield.gold * multiplier, influence: def.yield.influence, food: def.yield.food ?? 0 };
+}
+function validGrainContract(contract) {
+  return Number.isSafeInteger(contract.quantity) && contract.quantity > 0 && Number.isInteger(contract.yearsLeft) && contract.yearsLeft >= 1 && contract.yearsLeft <= 3;
+}
+function constructionCost(nation, building) {
+  const rate = building.id === "market" ? nationalCharacterMods(nation.activeCharacterBonuses).marketCostMod ?? 1 : 1;
+  return {
+    gold: Math.round(building.costGold * rate),
+    wood: Math.round(building.costWood * rate),
+    iron: Math.round(building.costIron * rate)
+  };
+}
+function canAfford(nation, gold, wood = 0, iron = 0) {
+  return nation.resources.gold >= gold && nation.resources.wood >= wood && nation.resources.iron >= iron;
+}
+function spend(nation, gold, wood = 0, iron = 0) {
+  nation.resources.gold -= gold;
+  nation.resources.wood -= wood;
+  nation.resources.iron -= iron;
 }
 
 // src/engine/turnIntel.ts
@@ -4032,210 +5188,6 @@ function sharedNationView(state, nationId) {
   };
 }
 
-// src/engine/formulas.ts
-function stabilityTaxModifier(stability) {
-  if (stability >= 60) return 1.2;
-  if (stability >= 40) return 1;
-  if (stability >= 30) return 0.8;
-  return 0.5;
-}
-function corruptionModifier(corruption) {
-  return clamp(1 - corruption / 200, 0.5, 1);
-}
-function assimilationModifier(assimilation) {
-  return clamp(0.7 + assimilation / 300, 0.7, 1);
-}
-function computeTax(input) {
-  const raw = input.population * input.baseTaxRate * input.taxEfficiency * stabilityTaxModifier(input.stability) * corruptionModifier(input.corruption) * assimilationModifier(input.assimilation);
-  return Math.max(0, raw);
-}
-var TERRAIN_FOOD_MOD = {
-  plain: 1.2,
-  hill: 0.8,
-  mountain: 0.3,
-  coast: 1,
-  forest: 0.6,
-  desert: 0.3,
-  tundra: 0.2,
-  jungle: 0.9,
-  swamp: 0.5,
-  ocean: 0,
-  island: 0.7
-};
-function agriTechModifier(agriLv) {
-  return 1 + agriLv * 0.08;
-}
-function infrastructureFoodModifier(farmCount) {
-  return 1 + farmCount * 0.1;
-}
-function computeFood(input) {
-  return input.agriBase * input.peasantCount * TERRAIN_FOOD_MOD[input.terrain] * agriTechModifier(input.agriLv) * infrastructureFoodModifier(input.farmCount);
-}
-function computeCorruptionLoss(tax, corruption) {
-  return tax * corruption / 200;
-}
-function computeTrade(input) {
-  const marketMod = 1 + input.marketCount * 0.1;
-  const dealMod = 1 + input.tradeDealCount * 0.15;
-  const charMod = input.tradeMod ?? (input.commerceActive ? 1.25 : 1);
-  return input.baseTrade * marketMod * dealMod * charMod * input.tradeDepSafety;
-}
-function legitimacyDelta(factionAvgSat, corruption, warExhaustion, reformShockTurns) {
-  let d = 2;
-  d += (factionAvgSat - 50) / 25;
-  if (corruption > 30) d -= (corruption - 30) / 10;
-  d -= warExhaustion / 20;
-  if (reformShockTurns > 0) d -= 2;
-  return d;
-}
-function stabilityDelta(legitimacy, factionWeightedSat2, factionTotalPower, avgUnrest, warExhaustion, rebellionProvinceCount) {
-  const ideal = factionTotalPower * 50;
-  let d = (legitimacy - 50) / 15;
-  d += (factionWeightedSat2 - ideal) / 80;
-  d -= avgUnrest / 20;
-  d -= warExhaustion / 12;
-  d -= rebellionProvinceCount * 0.3;
-  if (legitimacy < 40) d += 3;
-  else if (legitimacy < 55) d += 1.5;
-  return d;
-}
-function maxProvinces(adminLv, efficiency, centralizationActive, tier) {
-  const tierBase = { S: 50, A: 25, B: 12, C: 6, D: 3 };
-  const base = tierBase[tier ?? "C"] ?? 6;
-  return base + adminLv + Math.floor(efficiency / 25) + (centralizationActive ? 2 : 0);
-}
-function stabilityPopModifier(stability) {
-  if (stability >= 60) return 1.2;
-  if (stability >= 40) return 1;
-  if (stability >= 20) return 0.7;
-  return 0.3;
-}
-function popGrowth(input) {
-  const foodMod = clamp(input.foodNeed > 0 ? input.food / input.foodNeed : 1, 0.3, 1.5);
-  const warMod = input.atWar ? 0.7 : 1;
-  const plagueMod = input.plague ? 0.5 : 1;
-  const welfareMod = input.growthMod ?? (input.welfareActive ? 1.1 : 1);
-  return input.population * input.baseGrowth * foodMod * stabilityPopModifier(input.stability) * warMod * plagueMod * welfareMod;
-}
-function milTechModifier(milLv) {
-  return 1 + milLv * 0.08;
-}
-function computeCombat(input) {
-  const techMod = milTechModifier(input.milLv);
-  const generalMod = input.general / 50;
-  const supplyMod = input.army.supply / 100;
-  return input.army.size * (input.army.morale / 100) * (input.army.training / 100) * (input.army.equipment / 100) * techMod * generalMod * supplyMod * input.terrainMod;
-}
-function computeRebellion(input) {
-  const cultureMod = input.cultureDiff ? 1.5 : 1;
-  let religionMod = 1;
-  if (input.religionDiff) {
-    religionMod = input.religionPolicy === "tolerant" ? 1 : input.religionPolicy === "state" ? 1.3 : 2;
-  }
-  const garrisonMod = clamp(1 - input.garrison / 1e3, 0.3, 1);
-  const stabMod = clamp((100 - input.stability) / 50, 0.5, 1.5);
-  return input.unrest * cultureMod * religionMod * garrisonMod * stabMod;
-}
-function safeNonNegative(value) {
-  return Number.isFinite(value) ? Math.max(0, value) : 0;
-}
-function resolveBattle(attackerPower, defenderPower, attackerSize, defenderSize) {
-  const attPower = safeNonNegative(attackerPower);
-  const defPower = safeNonNegative(defenderPower);
-  const attSize = safeNonNegative(attackerSize);
-  const defSize = safeNonNegative(defenderSize);
-  const totalPower = attPower + defPower;
-  if (totalPower <= 0) {
-    return { progressDelta: 0, attackerLoss: 0, defenderLoss: 0, attackerMoraleDelta: 0, defenderMoraleDelta: 0 };
-  }
-  const ratio = attPower / totalPower;
-  const rawDelta = (ratio - 0.5) * 60;
-  const progressDelta = ratio === 0.5 ? 0 : ratio > 0.5 ? Math.max(rawDelta, 3) : Math.min(rawDelta, -3);
-  const baseLoss = 0.05;
-  const attackerLoss = clamp(defPower / Math.max(attPower, 1) * baseLoss * attSize, 0, attSize);
-  const defenderLoss = clamp(attPower / Math.max(defPower, 1) * baseLoss * defSize, 0, defSize);
-  return {
-    progressDelta,
-    attackerLoss,
-    defenderLoss,
-    attackerMoraleDelta: -5,
-    defenderMoraleDelta: -5
-  };
-}
-function warCostPerTurn(armySize2) {
-  return {
-    gold: armySize2 * 0.5,
-    food: armySize2 * 1,
-    exhaustionDelta: 2,
-    stabilityDelta: -1,
-    attrition: armySize2 * 0.02
-  };
-}
-function relationDrift(treaty, borderClash, threat, commonEnemy) {
-  let d = 0;
-  if (treaty === "trade") d += 2;
-  if (treaty === "alliance") d += 1;
-  if (borderClash) d -= 3;
-  d -= threat / 20;
-  if (commonEnemy) d += 3;
-  return d;
-}
-function computeThreat(selfMil, otherMil, otherProvinceCount, relation) {
-  const milPart = otherMil / Math.max(selfMil, 1) * 30;
-  const provPart = otherProvinceCount / 10 * 20;
-  const relPart = -relation / 2;
-  return clamp(milPart + provPart + relPart, 0, 100);
-}
-function computeSciPt(scholarCount, libraryCount, technocracyActive) {
-  const base = scholarCount * 0.5 + libraryCount * 2;
-  return technocracyActive ? base * 1.25 : base;
-}
-function assimilationDelta(roadCount, culturePolicy, efficiency, cultureDiff, farFromCapital) {
-  let d = roadCount * 1;
-  d += culturePolicy === "assimilate" ? 2 : 0;
-  d += efficiency / 50;
-  if (cultureDiff) d -= 1;
-  if (farFromCapital) d -= 1;
-  return d;
-}
-function loyaltyDelta(stability, assimilation, hasGarrison, unrest, welfareActive) {
-  let d = (stability - 50) / 30;
-  d += (assimilation - 50) / 30;
-  if (hasGarrison) d += 5;
-  d -= unrest / 10;
-  if (welfareActive) d += 3;
-  return d;
-}
-function activateTendency(tendency, threshold = 70) {
-  const out = [];
-  for (const k of Object.keys(tendency)) {
-    if (tendency[k] >= threshold) out.push(k);
-  }
-  return out;
-}
-function factionWeightedSat(factions) {
-  let weighted = 0, totalPower = 0;
-  for (const f of factions) {
-    weighted += f.power * f.satisfaction;
-    totalPower += f.power;
-  }
-  const avgSat = factions.length ? factions.reduce((s, f) => s + f.satisfaction, 0) / factions.length : 50;
-  return { weighted, totalPower, avgSat };
-}
-var TERRAIN_COMBAT_MOD = {
-  plain: 1,
-  hill: 1.1,
-  mountain: 1.3,
-  coast: 0.9,
-  forest: 1.1,
-  desert: 0.8,
-  tundra: 0.7,
-  jungle: 0.9,
-  swamp: 0.8,
-  ocean: 1,
-  island: 1
-};
-
 // src/data/policies.ts
 var POLICIES = [
   {
@@ -4375,7 +5327,7 @@ var POLICIES = [
   { id: "succession_law", name: "\u7EE7\u627F\u6CD5", description: "\u786E\u7ACB\u7EE7\u627F\u987A\u5E8F\uFF0C\u5408\u6CD5\u6027\u5927\u5347\u4F46\u9650\u5236\u541B\u4E3B\u3002", costAction: 2, costGold: 200, allowedGovernments: ["monarchy", "empire"], effects: { stabilityMod: 8 }, factionReaction: { nobles: 15, military: -5 } },
   // ── D2 扩充：4 个质变政策，绑定 Lv5 科技解锁 ──
   { id: "crop_rotation", name: "\u8F6E\u4F5C\u653F\u7B56", description: "\u79D1\u5B66\u8F6E\u4F5C\u517B\u5730\uFF0C\u7CAE\u4EA7 +15%\u3002\u9700\u519C\u4E1A Lv5\u3002", costAction: 2, costGold: 280, allowedGovernments: [], effects: { foodOutputMod: 1.15 }, factionReaction: { commoners: 15, nobles: -5 }, prereqTech: "agri_lv5" },
-  { id: "total_mobilization", name: "\u603B\u52A8\u5458", description: "\u5168\u56FD\u52A8\u5458\uFF0C\u5F81\u5175 \xD72 \u4F46\u538C\u6218 +15\u3002\u9700\u519B\u4E8B Lv5\u3002", costAction: 3, costGold: 350, allowedGovernments: ["empire", "junta", "monarchy"], effects: { mobilizationMod: 2 }, factionReaction: { military: 25, commoners: -20 }, prereqTech: "mil_lv5" },
+  { id: "total_mobilization", name: "\u603B\u52A8\u5458", description: "\u5168\u56FD\u52A8\u5458\uFF0C\u5F81\u5175 \xD72 \u4F46\u538C\u6218 +15\u3002\u9700\u519B\u4E8B Lv5\u3002", costAction: 3, costGold: 350, allowedGovernments: ["empire", "junta", "monarchy"], effects: { mobilizationMod: 2, warExhaustion: 15 }, factionReaction: { military: 25, commoners: -20 }, prereqTech: "mil_lv5" },
   { id: "civil_service_reform", name: "\u79D1\u4E3E\u6539\u9769", description: "\u6DF1\u5316\u79D1\u4E3E\uFF0C\u8150\u8D25 -10\u3001\u884C\u653F +10\u3002\u9700\u884C\u653F Lv5\u3002", costAction: 3, costGold: 320, allowedGovernments: ["empire", "monarchy", "republic"], effects: { corruptionMod: -10, efficiencyMod: 10 }, factionReaction: { nobles: -22, commoners: 12, clergy: 5 }, prereqTech: "admin_lv5" },
   { id: "cultural_export", name: "\u6587\u5316\u8F93\u51FA", description: "\u5411\u8BF8\u90A6\u8F93\u51FA\u6587\u5316\uFF0C\u5F71\u54CD\u529B +25%\u3001\u5916\u4EA4 +10\u3002\u9700\u6587\u5316 Lv5\u3002", costAction: 2, costGold: 260, allowedGovernments: [], effects: { influenceMod: 1.25, assimilationMod: 8 }, factionReaction: { clergy: 8, commoners: 5 }, prereqTech: "culture_lv5" }
 ];
@@ -4729,6 +5681,7 @@ function enactPolicy(nation, policyId, state) {
   const def = POLICIES.find((p) => p.id === policyId);
   nation.resources.gold -= def.costGold;
   nation.activePolicies.push({ policyId, enactedTurn: state.turn });
+  if (def.effects.warExhaustion) nation.warExhaustion = clamp(nation.warExhaustion + def.effects.warExhaustion, 0, 100);
   if (def.effects.corruptionMod) nation.government.corruption = clamp(nation.government.corruption + def.effects.corruptionMod, 0, 100);
   if (def.effects.stabilityMod) nation.government.stability = clamp(nation.government.stability + def.effects.stabilityMod, 0, 100);
   if (def.effects.efficiencyMod) nation.government.efficiency = clamp(nation.government.efficiency + def.effects.efficiencyMod, 0, 100);
@@ -4913,944 +5866,6 @@ function settlePoliticsPure(nation, state, provs = provincesOf(nation.id, state.
   };
 }
 
-// src/data/buildings.ts
-var BUILDINGS = {
-  farm: {
-    id: "farm",
-    name: "\u519C\u7530",
-    description: "\u63D0\u5347\u7CAE\u98DF\u4EA7\u91CF\u3002\u5730\u5F62\u9002\u914D\uFF1A\u5E73\u539F\u6700\u4F73\u3002",
-    costGold: 50,
-    costWood: 20,
-    costIron: 0,
-    costAction: 1,
-    yield: { food: 50 },
-    terrainMod: { plain: 1.5, hill: 0.8, mountain: 0.3, coast: 1, forest: 0.6, desert: 0.3 },
-    maxPerProvince: 5
-  },
-  road: {
-    id: "road",
-    name: "\u9053\u8DEF",
-    description: "\u63D0\u5347\u7A0E\u6536\u6548\u7387\u4E0E\u540C\u5316\u901F\u5EA6\uFF0C\u8FDE\u63A5\u7701\u4EFD\u3002",
-    costGold: 40,
-    costWood: 30,
-    costIron: 0,
-    costAction: 1,
-    yield: { adminPt: 1, influence: 1 },
-    terrainMod: { plain: 1.2, hill: 0.8, mountain: 0.5, coast: 1, forest: 0.7, desert: 0.5 },
-    maxPerProvince: 3
-  },
-  market: {
-    id: "market",
-    name: "\u5E02\u573A",
-    description: "\u63D0\u5347\u8D38\u6613\u6536\u5165\u4E0E\u5546\u4EBA\u6EE1\u610F\u5EA6\u3002",
-    costGold: 80,
-    costWood: 30,
-    costIron: 10,
-    costAction: 1,
-    yield: { gold: 30, influence: 2 },
-    terrainMod: { plain: 1, hill: 1, mountain: 0.8, coast: 1.3, forest: 0.9, desert: 0.7 },
-    maxPerProvince: 3
-  },
-  barracks: {
-    id: "barracks",
-    name: "\u5175\u8425",
-    description: "\u63D0\u5347\u5F81\u5175\u901F\u5EA6\u4E0E\u519B\u4E8B\u8865\u7ED9\uFF0C\u519B\u65B9\u6EE1\u610F\u5EA6\u3002",
-    costGold: 100,
-    costWood: 40,
-    costIron: 30,
-    costAction: 1,
-    yield: { supply: 20 },
-    terrainMod: {},
-    maxPerProvince: 2
-  },
-  mine: {
-    id: "mine",
-    name: "\u77FF\u5C71",
-    description: "\u4EA7\u51FA\u94C1\u77FF\u4E0E\u5C11\u91CF\u91D1\u3002\u4EC5\u5C71\u5730/\u4E18\u9675\u9AD8\u4EA7\u3002",
-    costGold: 60,
-    costWood: 30,
-    costIron: 0,
-    costAction: 1,
-    yield: { iron: 15, gold: 10 },
-    terrainMod: { mountain: 1.5, hill: 1.2, plain: 0.3, coast: 0.5, forest: 0.6, desert: 0.4 },
-    maxPerProvince: 3
-  },
-  library: {
-    id: "library",
-    name: "\u5B66\u9662",
-    description: "\u4EA7\u51FA\u79D1\u7814\u70B9\uFF0C\u63D0\u5347\u5B66\u8005\u6EE1\u610F\u5EA6\u3002",
-    costGold: 120,
-    costWood: 20,
-    costIron: 10,
-    costAction: 1,
-    yield: { sciPt: 3 },
-    terrainMod: {},
-    prereqTech: "admin_lv2",
-    maxPerProvince: 2
-  },
-  temple: {
-    id: "temple",
-    name: "\u795E\u6BBF",
-    description: "\u63D0\u5347\u795E\u804C\u6EE1\u610F\u5EA6\u3001\u7A33\u5B9A\u5EA6\u3001\u540C\u5316\u5EA6\u3002",
-    costGold: 90,
-    costWood: 30,
-    costIron: 0,
-    costAction: 1,
-    yield: { influence: 3, adminPt: 1 },
-    terrainMod: {},
-    maxPerProvince: 2
-  },
-  courthouse: {
-    id: "courthouse",
-    name: "\u6CD5\u9662",
-    description: "\u964D\u4F4E\u8150\u8D25\u3001\u63D0\u5347\u884C\u653F\u80FD\u529B\u4E0E\u53EF\u7BA1\u7701\u6570\u3002",
-    costGold: 150,
-    costWood: 20,
-    costIron: 20,
-    costAction: 2,
-    yield: { adminPt: 3 },
-    terrainMod: {},
-    prereqTech: "admin_lv3",
-    maxPerProvince: 1
-  },
-  wall: {
-    id: "wall",
-    name: "\u57CE\u5899",
-    description: "\u63D0\u5347\u7701\u4EFD\u9632\u5B88\u5730\u5F62\u4FEE\u6B63\uFF0C\u964D\u4F4E\u53DB\u4E71\u3002",
-    costGold: 110,
-    costWood: 50,
-    costIron: 40,
-    costAction: 1,
-    yield: { supply: 5 },
-    terrainMod: {},
-    maxPerProvince: 1
-  },
-  // ── B 扩展：11 个新建筑，扩到 20 种 ──
-  aqueduct: {
-    id: "aqueduct",
-    name: "\u5F15\u6E20",
-    description: "\u5F15\u6C34\u704C\u6E89\uFF0C\u5E73\u539F\u4E0E\u4E18\u9675\u7CAE\u4EA7\u5927\u589E\u3002",
-    costGold: 90,
-    costWood: 40,
-    costIron: 0,
-    costAction: 1,
-    yield: { food: 8 },
-    terrainMod: { plain: 1.4, hill: 1.3 },
-    prereqTech: "agri_lv2",
-    maxPerProvince: 1
-  },
-  workshop: {
-    id: "workshop",
-    name: "\u5DE5\u574A",
-    description: "\u624B\u5DE5\u4E1A\u805A\u96C6\uFF0C\u4EA7\u51FA\u6728\u6750\u4E0E\u5C11\u91CF\u7A0E\u6536\u3002",
-    costGold: 80,
-    costWood: 30,
-    costIron: 10,
-    costAction: 1,
-    yield: { wood: 6, gold: 4 },
-    terrainMod: { plain: 1.2, hill: 1.1 },
-    maxPerProvince: 2
-  },
-  academy: {
-    id: "academy",
-    name: "\u5B66\u9662",
-    description: "\u57F9\u517B\u5B66\u8005\uFF0C\u5927\u5E45\u63D0\u5347\u79D1\u7814\u70B9\u3002",
-    costGold: 140,
-    costWood: 30,
-    costIron: 0,
-    costAction: 2,
-    yield: { sciPt: 6, adminPt: 1 },
-    terrainMod: {},
-    prereqTech: "admin_lv3",
-    maxPerProvince: 1
-  },
-  relay_station: {
-    id: "relay_station",
-    name: "\u9A7F\u7AD9",
-    description: "\u63D0\u5347\u884C\u653F\u6548\u7387\u4E0E\u5F71\u54CD\u529B\u4F20\u64AD\u3002",
-    costGold: 60,
-    costWood: 25,
-    costIron: 5,
-    costAction: 1,
-    yield: { adminPt: 2, influence: 1 },
-    terrainMod: { plain: 1.2 },
-    maxPerProvince: 1
-  },
-  mint: {
-    id: "mint",
-    name: "\u94F8\u5E01\u5382",
-    description: "\u7A33\u5B9A\u5E01\u503C\uFF0C\u63D0\u5347\u7A0E\u6536\u4F46\u7565\u589E\u8150\u8D25\u3002",
-    costGold: 160,
-    costWood: 20,
-    costIron: 40,
-    costAction: 2,
-    yield: { gold: 12 },
-    terrainMod: {},
-    prereqTech: "admin_lv2",
-    maxPerProvince: 1
-  },
-  clinic: {
-    id: "clinic",
-    name: "\u533B\u7F72",
-    description: "\u964D\u4F4E\u75AB\u75C5\u635F\u5931\uFF0C\u63D0\u5347\u4EBA\u53E3\u589E\u957F\u3002",
-    costGold: 100,
-    costWood: 20,
-    costIron: 0,
-    costAction: 1,
-    yield: { adminPt: 1, food: 2 },
-    terrainMod: {},
-    prereqTech: "admin_lv2",
-    maxPerProvince: 1
-  },
-  granary: {
-    id: "granary",
-    name: "\u7CAE\u4ED3",
-    description: "\u50A8\u7CAE\u5907\u8352\uFF0C\u63D0\u5347\u7CAE\u98DF\u4E0A\u9650\u4E0E\u7A33\u5B9A\u5EA6\u3002",
-    costGold: 70,
-    costWood: 40,
-    costIron: 0,
-    costAction: 1,
-    yield: { food: 5 },
-    terrainMod: {},
-    maxPerProvince: 2
-  },
-  port: {
-    id: "port",
-    name: "\u519B\u6E2F",
-    description: "\u6CBF\u6D77\u4E0E\u6CB3\u6D41\u7701\u4EFD\u53EF\u5EFA\uFF0C\u63D0\u5347\u8865\u7ED9\u4E0E\u8D38\u6613\u3002",
-    costGold: 120,
-    costWood: 50,
-    costIron: 20,
-    costAction: 2,
-    yield: { supply: 8, gold: 6, influence: 1 },
-    terrainMod: { coast: 1.5, island: 1.3 },
-    maxPerProvince: 1
-  },
-  lighthouse: {
-    id: "lighthouse",
-    name: "\u706F\u5854",
-    description: "\u63D0\u5347\u6D77\u4E0A\u8D38\u6613\u6536\u5165\u4E0E\u5F71\u54CD\u529B\u3002",
-    costGold: 90,
-    costWood: 30,
-    costIron: 10,
-    costAction: 1,
-    yield: { gold: 5, influence: 2 },
-    terrainMod: { coast: 1.4, island: 1.5 },
-    prereqTech: "admin_lv2",
-    maxPerProvince: 1
-  },
-  shrine: {
-    id: "shrine",
-    name: "\u795E\u50CF",
-    description: "\u63D0\u5347\u5408\u6CD5\u6027\u4E0E\u795E\u804C\u6EE1\u610F\u5EA6\u3002",
-    costGold: 80,
-    costWood: 20,
-    costIron: 10,
-    costAction: 1,
-    yield: { influence: 2 },
-    terrainMod: {},
-    maxPerProvince: 1
-  },
-  gardens: {
-    id: "gardens",
-    name: "\u56ED\u6797",
-    description: "\u7687\u5BB6\u56ED\u6797\uFF0C\u63D0\u5347\u7A33\u5B9A\u5EA6\u4E0E\u5A01\u671B\u3002",
-    costGold: 130,
-    costWood: 30,
-    costIron: 0,
-    costAction: 2,
-    yield: { influence: 3, adminPt: 1 },
-    terrainMod: { plain: 1.2 },
-    maxPerProvince: 1
-  },
-  // ── P3 质变节点：Lv6+ 科技解锁的高级建筑（每省限 1，强收益但高门槛）──
-  great_library: {
-    id: "great_library",
-    name: "\u4E07\u5377\u697C",
-    description: "\u6587\u5316 Lv6 \u89E3\u9501\u3002\u79D1\u7814\u70B9\u4EA7\u51FA\u7FFB\u500D\uFF0C\u5F71\u54CD\u529B\u8F90\u5C04\u90BB\u90A6\u3002",
-    costGold: 400,
-    costWood: 100,
-    costIron: 20,
-    costAction: 3,
-    yield: { sciPt: 15, influence: 8, adminPt: 2 },
-    terrainMod: {},
-    prereqTech: "culture_lv6",
-    maxPerProvince: 1
-  },
-  arsenal: {
-    id: "arsenal",
-    name: "\u6B66\u5E93",
-    description: "\u519B\u4E8B Lv6 \u89E3\u9501\u3002\u88C5\u5907\u4E0E\u8865\u7ED9\u5927\u589E\uFF0C\u519B\u65B9\u6EE1\u610F\u5EA6\u6FC0\u589E\u3002",
-    costGold: 500,
-    costWood: 80,
-    costIron: 120,
-    costAction: 3,
-    yield: { supply: 20, adminPt: 1 },
-    terrainMod: {},
-    prereqTech: "mil_lv6",
-    maxPerProvince: 1
-  },
-  granary_empire: {
-    id: "granary_empire",
-    name: "\u5E1D\u56FD\u7CAE\u4ED3",
-    description: "\u519C\u4E1A Lv6 \u89E3\u9501\u3002\u7CAE\u50A8\u767B\u9876\uFF0C\u65F1\u6D9D\u4FDD\u6536\uFF0C\u4EBA\u53E3\u589E\u957F\u52A0\u901F\u3002",
-    costGold: 450,
-    costWood: 150,
-    costIron: 0,
-    costAction: 3,
-    yield: { food: 40, adminPt: 1 },
-    terrainMod: { plain: 1.3 },
-    prereqTech: "agri_lv6",
-    maxPerProvince: 1
-  },
-  cathedral: {
-    id: "cathedral",
-    name: "\u5927\u5723\u5802",
-    description: "\u884C\u653F Lv6 \u89E3\u9501\u3002\u5408\u6CD5\u6027\u6839\u57FA\u7A33\u56FA\uFF0C\u8150\u8D25\u5927\u964D\uFF0C\u540C\u5316\u52A0\u901F\u3002",
-    costGold: 600,
-    costWood: 80,
-    costIron: 60,
-    costAction: 3,
-    yield: { influence: 6, adminPt: 4 },
-    terrainMod: {},
-    prereqTech: "admin_lv6",
-    maxPerProvince: 1
-  },
-  // ── D3 扩充：+16 建筑到 40，每建筑含前置/差异化效果/地形适配 ──
-  smithy: {
-    id: "smithy",
-    name: "\u94C1\u5320\u94FA",
-    description: "\u953B\u94C1\u4E3A\u5668\uFF0C\u4EA7\u94C1\u4E0E\u88C5\u5907\u8865\u7ED9\uFF0C\u519B\u65B9\u4F9D\u8D56\u3002",
-    costGold: 90,
-    costWood: 20,
-    costIron: 20,
-    costAction: 1,
-    yield: { iron: 8, supply: 4 },
-    terrainMod: { mountain: 1.3, hill: 1.2 },
-    maxPerProvince: 2
-  },
-  canal_wharf: {
-    id: "canal_wharf",
-    name: "\u6F15\u8FD0\u7801\u5934",
-    description: "\u5E73\u539F\u6CB3\u6D41\u7701\u4EFD\u8D38\u6613\u67A2\u7EBD\uFF0C\u91D1\u5E01\u4E0E\u5F71\u54CD\u529B\u53CC\u5347\u3002",
-    costGold: 140,
-    costWood: 50,
-    costIron: 10,
-    costAction: 2,
-    yield: { gold: 15, influence: 2 },
-    terrainMod: { plain: 1.4, coast: 1.3 },
-    prereqTech: "admin_lv2",
-    maxPerProvince: 1
-  },
-  city_wall: {
-    id: "city_wall",
-    name: "\u57CE\u5899\u52A0\u56FA",
-    description: "\u52A0\u56FA\u57CE\u9632\uFF0C\u53DB\u4E71\u4E0E\u5165\u4FB5\u62B5\u6297\u5927\u589E\u3002",
-    costGold: 180,
-    costWood: 60,
-    costIron: 50,
-    costAction: 2,
-    yield: { supply: 8 },
-    terrainMod: {},
-    prereqTech: "mil_lv2",
-    maxPerProvince: 1
-  },
-  scholar_academy: {
-    id: "scholar_academy",
-    name: "\u4E66\u9662",
-    description: "\u805A\u8D24\u8BB2\u5B66\uFF0C\u79D1\u7814\u4E0E\u540C\u5316\u53CC\u5347\uFF0C\u5B66\u8005\u5411\u5F80\u3002",
-    costGold: 160,
-    costWood: 40,
-    costIron: 0,
-    costAction: 2,
-    yield: { sciPt: 5, adminPt: 2 },
-    terrainMod: { plain: 1.1 },
-    prereqTech: "admin_lv3",
-    maxPerProvince: 1
-  },
-  post_house: {
-    id: "post_house",
-    name: "\u9A7F\u9986",
-    description: "\u901A\u653F\u4EE4\u8FBE\u8FB9\u8FDC\uFF0C\u884C\u653F\u4E0E\u540C\u5316\u52A0\u901F\u3002",
-    costGold: 70,
-    costWood: 30,
-    costIron: 5,
-    costAction: 1,
-    yield: { adminPt: 2, influence: 1 },
-    terrainMod: { plain: 1.2, hill: 0.9 },
-    maxPerProvince: 2
-  },
-  silo: {
-    id: "silo",
-    name: "\u7B52\u4ED3",
-    description: "\u6DF1\u50A8\u7CAE\uFF0C\u65F1\u6D9D\u4FDD\u6536\uFF0C\u7A33\u5B9A\u5EA6\u5347\u3002",
-    costGold: 100,
-    costWood: 50,
-    costIron: 0,
-    costAction: 1,
-    yield: { food: 8 },
-    terrainMod: { plain: 1.2 },
-    maxPerProvince: 2
-  },
-  coin_workshop: {
-    id: "coin_workshop",
-    name: "\u94F8\u5E01\u5DE5\u574A",
-    description: "\u79C1\u8425\u94F8\u5E01\uFF0C\u91D1\u5E01\u4EA7\u51FA\u4F46\u8150\u8D25\u7565\u5347\u3002",
-    costGold: 130,
-    costWood: 10,
-    costIron: 30,
-    costAction: 2,
-    yield: { gold: 10 },
-    terrainMod: {},
-    prereqTech: "admin_lv2",
-    maxPerProvince: 1
-  },
-  apothecary: {
-    id: "apothecary",
-    name: "\u836F\u94FA",
-    description: "\u9632\u75AB\u795B\u75C5\uFF0C\u4EBA\u53E3\u589E\u957F\u4E0E\u7A33\u5B9A\u5EA6\u5347\u3002",
-    costGold: 110,
-    costWood: 20,
-    costIron: 0,
-    costAction: 1,
-    yield: { adminPt: 1, food: 3 },
-    terrainMod: {},
-    prereqTech: "admin_lv2",
-    maxPerProvince: 1
-  },
-  watchtower: {
-    id: "watchtower",
-    name: "\u671B\u697C",
-    description: "\u9884\u8B66\u53DB\u4E71\u4E0E\u5165\u4FB5\uFF0C\u519B\u65B9\u6EE1\u610F\u5EA6\u5347\u3002",
-    costGold: 60,
-    costWood: 30,
-    costIron: 10,
-    costAction: 1,
-    yield: { supply: 3 },
-    terrainMod: { hill: 1.3, mountain: 1.4 },
-    maxPerProvince: 2
-  },
-  guild_hall: {
-    id: "guild_hall",
-    name: "\u4F1A\u9986",
-    description: "\u5546\u56E2\u8BAE\u4E8B\u4E4B\u6240\uFF0C\u91D1\u5E01\u4E0E\u5546\u4EBA\u6EE1\u610F\u5EA6\u5347\u3002",
-    costGold: 150,
-    costWood: 40,
-    costIron: 20,
-    costAction: 2,
-    yield: { gold: 12, influence: 2 },
-    terrainMod: { plain: 1.2, coast: 1.3 },
-    prereqTech: "admin_lv2",
-    maxPerProvince: 1
-  },
-  armory: {
-    id: "armory",
-    name: "\u519B\u68B0\u5E93",
-    description: "\u50A8\u5175\u5668\u7532\u80C4\uFF0C\u88C5\u5907\u4E0E\u8865\u7ED9\u5927\u5347\u3002",
-    costGold: 200,
-    costWood: 50,
-    costIron: 80,
-    costAction: 2,
-    yield: { supply: 12 },
-    terrainMod: {},
-    prereqTech: "mil_lv2",
-    maxPerProvince: 1
-  },
-  observatory: {
-    id: "observatory",
-    name: "\u89C2\u8C61\u53F0",
-    description: "\u5BDF\u661F\u8FB0\u5B9A\u5386\u6CD5\uFF0C\u79D1\u7814\u4E0E\u5408\u6CD5\u6027\u5347\u3002",
-    costGold: 180,
-    costWood: 30,
-    costIron: 10,
-    costAction: 2,
-    yield: { sciPt: 4, influence: 3 },
-    terrainMod: { mountain: 1.3, hill: 1.2 },
-    prereqTech: "admin_lv3",
-    maxPerProvince: 1
-  },
-  granary_royal: {
-    id: "granary_royal",
-    name: "\u738B\u5BB6\u7CAE\u4ED3",
-    description: "\u738B\u5BA4\u76F4\u8F96\u50A8\u7CAE\uFF0C\u65F1\u6D9D\u4FDD\u6536\uFF0C\u5408\u6CD5\u5347\u3002",
-    costGold: 220,
-    costWood: 80,
-    costIron: 10,
-    costAction: 2,
-    yield: { food: 15, adminPt: 1 },
-    terrainMod: { plain: 1.2 },
-    prereqTech: "agri_lv2",
-    maxPerProvince: 1
-  },
-  trade_post: {
-    id: "trade_post",
-    name: "\u8D38\u6613\u7AD9",
-    description: "\u8FB9\u7586\u4E92\u5E02\uFF0C\u91D1\u5E01\u4E0E\u5F71\u54CD\u529B\u5347\u4F46\u9700\u9A7B\u519B\u3002",
-    costGold: 100,
-    costWood: 30,
-    costIron: 10,
-    costAction: 1,
-    yield: { gold: 8, influence: 2 },
-    terrainMod: { hill: 1.2, desert: 0.8 },
-    maxPerProvince: 2
-  },
-  monastery: {
-    id: "monastery",
-    name: "\u4FEE\u9053\u9662",
-    description: "\u6E05\u4FEE\u4E4B\u6240\uFF0C\u795E\u804C\u6EE1\u610F\u5EA6\u4E0E\u7A33\u5B9A\u5EA6\u5347\u3002",
-    costGold: 120,
-    costWood: 40,
-    costIron: 0,
-    costAction: 2,
-    yield: { influence: 3, adminPt: 1 },
-    terrainMod: { hill: 1.2, mountain: 1.3 },
-    maxPerProvince: 1
-  },
-  irrigation_works: {
-    id: "irrigation_works",
-    name: "\u6C34\u5229\u5DE5\u7A0B",
-    description: "\u6C9F\u6E20\u7EB5\u6A2A\uFF0C\u5E73\u539F\u7CAE\u4EA7\u7FFB\u500D\uFF0C\u9700\u519C\u4E1A Lv3\u3002",
-    costGold: 200,
-    costWood: 80,
-    costIron: 10,
-    costAction: 2,
-    yield: { food: 25 },
-    terrainMod: { plain: 1.6, hill: 1 },
-    prereqTech: "agri_lv3",
-    maxPerProvince: 1
-  },
-  // ── D2 扩充：2 个质变建筑，绑定 Lv8 科技解锁 ──
-  fertilizer_plant: {
-    id: "fertilizer_plant",
-    name: "\u5316\u80A5\u5382",
-    description: "\u519C\u4E1A Lv8 \u89E3\u9501\u3002\u5316\u5B66\u80A5\u6599\u4F7F\u7CAE\u4EA7 \xD71.5\uFF0C\u5E73\u539F\u98DE\u8DC3\u3002",
-    costGold: 600,
-    costWood: 100,
-    costIron: 80,
-    costAction: 3,
-    yield: { food: 60 },
-    terrainMod: { plain: 1.5, hill: 1.2 },
-    prereqTech: "agri_lv8",
-    maxPerProvince: 1
-  },
-  mobilization_camp: {
-    id: "mobilization_camp",
-    name: "\u603B\u52A8\u5458\u8425",
-    description: "\u519B\u4E8B Lv8 \u89E3\u9501\u3002\u5168\u56FD\u52A8\u5458\uFF0C\u5F81\u5175 \xD72\uFF0C\u519B\u65B9\u6EE1\u610F\u5EA6\u767B\u9876\u3002",
-    costGold: 700,
-    costWood: 120,
-    costIron: 150,
-    costAction: 3,
-    yield: { supply: 30, adminPt: 2 },
-    terrainMod: {},
-    prereqTech: "mil_lv8",
-    maxPerProvince: 1
-  }
-};
-var BUILDING_LIST = Object.values(BUILDINGS);
-
-// src/data/trade-routes.ts
-var TRADE_ROUTES = [
-  {
-    id: "route_silk_road",
-    name: "\u4E1D\u7EF8\u4E4B\u8DEF",
-    description: "\u6A2A\u8D2F\u4E1C\u897F\u7684\u5546\u9053\uFF0C\u8FD0\u4E1D\u7EF8\u9999\u6599\u3002",
-    endpoints: ["p03", "p15"],
-    costGold: 300,
-    prereqAdminLevel: 3,
-    yield: { gold: 60, influence: 4 },
-    length: "long",
-    throughTerrain: ["desert", "mountain"]
-  },
-  {
-    id: "route_mediterranean",
-    name: "\u5730\u4E2D\u6D77\u5546\u8DEF",
-    description: "\u8FDE\u63A5\u5730\u4E2D\u6D77\u5404\u6E2F\u7684\u6D77\u4E0A\u5546\u8DEF\u3002",
-    endpoints: ["p01", "p08"],
-    costGold: 180,
-    prereqAdminLevel: 2,
-    yield: { gold: 40, influence: 3, food: 10 },
-    length: "medium"
-  },
-  {
-    id: "route_amber_road",
-    name: "\u7425\u73C0\u4E4B\u8DEF",
-    description: "\u5317\u65B9\u7425\u73C0\u5357\u8FD0\u7684\u53E4\u8001\u5546\u9053\u3002",
-    endpoints: ["p05", "p12"],
-    costGold: 120,
-    prereqAdminLevel: 2,
-    yield: { gold: 25, influence: 2 },
-    length: "medium"
-  },
-  {
-    id: "route_grain_route",
-    name: "\u7CAE\u9053",
-    description: "\u5185\u9646\u7CAE\u8FD0\u4E13\u7EBF\uFF0C\u4FDD\u969C\u4EAC\u5E08\u4F9B\u7ED9\u3002",
-    endpoints: ["p02", "p01"],
-    costGold: 80,
-    prereqAdminLevel: 1,
-    yield: { gold: 15, influence: 1, food: 30 },
-    length: "short"
-  },
-  {
-    id: "route_iron_route",
-    name: "\u94C1\u6599\u5546\u8DEF",
-    description: "\u94C1\u77FF\u4EA7\u5730\u5230\u51B6\u70BC\u4E2D\u5FC3\u7684\u8FD0\u8F93\u7EBF\u3002",
-    endpoints: ["p07", "p04"],
-    costGold: 100,
-    prereqAdminLevel: 2,
-    yield: { gold: 20, influence: 1 },
-    length: "short"
-  },
-  {
-    id: "route_salt_road",
-    name: "\u76D0\u9053",
-    description: "\u76D0\u8FD0\u4E13\u7EBF\uFF0C\u6C11\u751F\u521A\u9700\u3002",
-    endpoints: ["p09", "p03"],
-    costGold: 90,
-    prereqAdminLevel: 1,
-    yield: { gold: 18, influence: 1, food: 5 },
-    length: "short"
-  },
-  {
-    id: "route_luxury_route",
-    name: "\u5962\u4F88\u54C1\u5546\u8DEF",
-    description: "\u8FD0\u9001\u4E1D\u7EF8\u9999\u6599\u5B9D\u77F3\u7684\u9AD8\u7AEF\u5546\u8DEF\u3002",
-    endpoints: ["p15", "p06"],
-    costGold: 220,
-    prereqAdminLevel: 3,
-    yield: { gold: 50, influence: 5 },
-    length: "medium"
-  },
-  {
-    id: "route_frontier_trade",
-    name: "\u8FB9\u5173\u4E92\u5E02",
-    description: "\u4E0E\u8FB9\u5883\u6C11\u65CF\u7684\u4E92\u5E02\u8D38\u6613\u3002",
-    endpoints: ["p10", "p14"],
-    costGold: 70,
-    prereqAdminLevel: 1,
-    yield: { gold: 12, influence: 2 },
-    length: "short"
-  }
-];
-var TRADE_ROUTE_BY_ID = Object.fromEntries(
-  TRADE_ROUTES.map((r) => [r.id, r])
-);
-var TRADE_ROUTE_IDS = TRADE_ROUTES.map((r) => r.id);
-var TRADE_ROUTE_COUNT = TRADE_ROUTES.length;
-var LENGTH_MOD = {
-  short: 1,
-  medium: 1.3,
-  long: 1.6
-};
-
-// src/engine/tradeNetwork.ts
-var contracts = [
-  {
-    id: "grain_import",
-    name: "\u7CAE\u98DF\u8F93\u5165\u7EBF",
-    description: "\u8FD0\u56DE\u53E3\u7CAE\uFF0C\u517C\u6536\u6CBF\u9014\u5546\u7A0E\u3002",
-    costGold: 80,
-    prereqAdminLevel: 1,
-    length: "short",
-    yield: { gold: 15, food: 30, influence: 1 }
-  },
-  {
-    id: "grain_export",
-    name: "\u7CAE\u98DF\u8F93\u51FA\u7EBF",
-    description: "\u6BCF\u5E74\u4EA4\u4ED8\u7CAE\u50A8\uFF0C\u6362\u53D6\u8D27\u6B3E\u4E0E\u5F71\u54CD\u529B\u3002",
-    costGold: 120,
-    prereqAdminLevel: 1,
-    length: "medium",
-    yield: { gold: 50, food: -45, influence: 3 }
-  }
-];
-function connect(contract, start, end) {
-  return { ...contract, id: [contract.id, start, end].join(":"), endpoints: [start, end] };
-}
-function tradeRouteById(id) {
-  if (Object.prototype.hasOwnProperty.call(TRADE_ROUTE_BY_ID, id)) return TRADE_ROUTE_BY_ID[id];
-  if (typeof id !== "string") return;
-  const parts = id.split(":");
-  if (parts.length !== 3 || !parts[1] || !parts[2] || parts[1] === parts[2]) return;
-  const contract = contracts.find((entry) => entry.id === parts[0]);
-  return contract && connect(contract, parts[1], parts[2]);
-}
-function marketRank(province) {
-  const coastal = province.terrain === "coast" || province.terrain === "island";
-  return Number(coastal) * 2 + Number(province.isCapital);
-}
-function tradeOffers(state, nation) {
-  if (state.provinces.p01) return TRADE_ROUTES;
-  const markets = /* @__PURE__ */ new Map();
-  for (const p of Object.values(state.provinces)) {
-    if (p.terrain === "ocean") continue;
-    const previous = markets.get(p.ownerId);
-    if (!previous || marketRank(p) > marketRank(previous) || marketRank(p) === marketRank(previous) && p.id < previous.id) {
-      markets.set(p.ownerId, p);
-    }
-  }
-  const home = markets.get(nation.id);
-  if (!home) return [];
-  const distance = (p) => (p.x - home.x) ** 2 + (p.y - home.y) ** 2;
-  const contacts = new Map(state.relations.filter((r) => r.from === nation.id).map((r) => [r.to, r]));
-  const marketsAbroad = [...markets.values()].filter((p) => contacts.has(p.ownerId) && state.nations[p.ownerId] && !state.nations[p.ownerId].defeated);
-  const accessible = (p) => {
-    const r = contacts.get(p.ownerId);
-    return Number(r.treaty === "trade" || r.treaty === "alliance" || r.treaty === "none" && r.relation >= 0);
-  };
-  marketsAbroad.sort((a, b) => accessible(b) - accessible(a) || distance(a) - distance(b) || a.id.localeCompare(b.id));
-  const pactPartners = new Set(state.diplomaticAccords.filter((a) => a.agenda === "security" && a.expiresTurn >= state.turn && (a.partyA === nation.id || a.partyB === nation.id)).map((a) => a.partyA === nation.id ? a.partyB : a.partyA));
-  return marketsAbroad.filter((port, i) => i < 3 || pactPartners.has(port.ownerId)).flatMap((port) => contracts.map((contract) => connect(contract, home.id, port.id)));
-}
-function routeAccessBlocker(def, state, nation) {
-  const [start, end] = def.endpoints.map((id) => state.provinces[id]);
-  if (!start || !end) return "\u8DEF\u7EBF\u7AEF\u70B9\u7701\u4EFD\u4E0D\u5B58\u5728";
-  if (!def.id.includes(":")) return start.ownerId === nation.id || end.ownerId === nation.id ? null : "\u4E24\u7AEF\u5747\u4E0D\u5F52\u672C\u56FD";
-  if (start.ownerId !== nation.id) return "\u8D77\u8FD0\u5730\u5DF2\u6613\u4E3B";
-  if (end.ownerId === nation.id) return null;
-  const relation = state.relations.find((r) => r.from === nation.id && r.to === end.ownerId);
-  if (state.nations[end.ownerId]?.defeated || !relation || !["trade", "alliance"].includes(relation.treaty)) return "\u9700\u4E0E\u5BF9\u65B9\u7B7E\u8BA2\u8D38\u6613\u534F\u5B9A";
-  return null;
-}
-function operatingRoutes(nation, state) {
-  return (nation.activeTradeRoutes ?? []).flatMap((entry) => {
-    const def = tradeRouteById(entry.routeId);
-    return def && !nation.embargoedRoutes?.includes(def.id) && !routeAccessBlocker(def, state, nation) ? [def] : [];
-  });
-}
-
-// src/engine/economy.ts
-function operatingAccounts(result) {
-  return {
-    income: { tax: Math.round(result.taxIncome), trade: Math.round(result.tradeIncome), building: Math.round(result.buildingIncome) },
-    expense: { military: Math.round(result.militaryExpense), corruption: Math.round(result.corruptionLoss) }
-  };
-}
-function taxIncomeAtRate(nation, provinces, rate) {
-  const taxEfficiency = (1 + nation.tech.admin * 0.06) * (nation.policyMods?.taxEffMod ?? 1);
-  const total = provinces.reduce((sum, p) => sum + computeTax({
-    population: p.population,
-    baseTaxRate: rate,
-    taxEfficiency,
-    stability: nation.government.stability,
-    corruption: nation.government.corruption,
-    assimilation: p.assimilation
-  }), 0);
-  return nation.civilWar?.active ? total * 0.7 : total;
-}
-function computeBuildingYield(buildingDefId, level, terrain) {
-  const totals = { gold: 0, food: 0, wood: 0, iron: 0, sciPt: 0, adminPt: 0, influence: 0, supply: 0 };
-  const definition = BUILDINGS[buildingDefId];
-  if (!definition) return totals;
-  const safeLevel = clamp(Math.round(level), 1, 3);
-  const multiplier = safeLevel * (definition.terrainMod[terrain] ?? 1);
-  for (const resource of Object.keys(totals)) {
-    totals[resource] = (definition.yield[resource] ?? 0) * multiplier;
-  }
-  return totals;
-}
-function computeBuildingYields(provs) {
-  const totals = { gold: 0, food: 0, wood: 0, iron: 0, sciPt: 0, adminPt: 0, influence: 0, supply: 0 };
-  for (const province of provs) {
-    for (const building of province.buildings) {
-      const instanceYield = computeBuildingYield(building.defId, building.level, province.terrain);
-      for (const resource of Object.keys(totals)) {
-        totals[resource] += instanceYield[resource];
-      }
-    }
-  }
-  return totals;
-}
-function settleEconomy(nation, state, provs, relations = state.relations) {
-  const result = settleEconomyPure(nation, state, provs, relations);
-  applyEconomyResult(nation, result);
-  return result;
-}
-function settleEconomyPure(nation, state, provs = provincesOf(nation.id, state.provinces), relations = state.relations) {
-  let foodProduced = 0;
-  let wood = 0, iron = 0, scholars = 0;
-  let dInfluence = 0;
-  const harvests = [];
-  const taxIncome = taxIncomeAtRate(nation, provs, nation.taxRate);
-  for (const p of provs) {
-    const peasants = p.classes.find((c) => c.classId === "peasants")?.count ?? 0;
-    scholars += p.classes.find((c) => c.classId === "scholars")?.count ?? 0;
-    const farms = p.buildings.filter((b) => b.defId === "farm").length;
-    const field = {
-      agriBase: p.agriBase,
-      peasantCount: peasants,
-      terrain: p.terrain,
-      agriLv: nation.tech.agri,
-      farmCount: farms
-    };
-    const harvest = computeFood(field);
-    foodProduced += harvest;
-    if (p.priorAgriBase !== void 0) {
-      const gain = harvest - computeFood({ ...field, agriBase: p.priorAgriBase });
-      harvests.push({ provinceId: p.id, food: gain * (nation.policyMods?.foodOutputMod ?? 1) });
-    }
-    wood += p.baseResources.wood ?? 0;
-    iron += p.baseResources.iron ?? 0;
-  }
-  const buildingYields = computeBuildingYields(provs);
-  const buildingIncome = buildingYields.gold;
-  foodProduced = (foodProduced + buildingYields.food) * (nation.policyMods?.foodOutputMod ?? 1);
-  wood += buildingYields.wood;
-  iron += buildingYields.iron;
-  dInfluence += buildingYields.influence;
-  const corruptionLoss = computeCorruptionLoss(taxIncome, nation.government.corruption);
-  const netTax = taxIncome - corruptionLoss;
-  const cm = nationalCharacterMods(nation.activeCharacterBonuses);
-  const marketCount = provs.reduce((s, p) => s + p.buildings.filter((b) => b.defId === "market").length, 0);
-  let tradeDeals = 0;
-  let tradeDepSafety = 1;
-  for (const r of relations) {
-    if (r.from !== nation.id || r.treaty !== "trade") continue;
-    tradeDeals++;
-    if (r.relation < 0) tradeDepSafety = Math.min(tradeDepSafety, 1 - r.tradeDep / 200);
-  }
-  const tradeMod = cm.tradeMod ?? 1;
-  const baseTrade = 80 + nation.tech.admin * 20;
-  let tradeIncome = computeTrade({
-    baseTrade,
-    marketCount,
-    tradeDealCount: tradeDeals,
-    tradeMod,
-    tradeDepSafety: Math.max(0.5, tradeDepSafety)
-  });
-  const govDef = GOVERNMENTS[nation.government.type];
-  const shipments = [];
-  const armySize2 = nation.army.reduce((s, a) => s + a.size, 0);
-  const milCostMult = nation.tier === "D" ? 0.25 : 0.5;
-  const militaryExpense = armySize2 * milCostMult;
-  const subsidy = nation.tier === "D" ? 8 : 0;
-  const totalPop = provs.reduce((s, p) => s + p.population, 0);
-  const foodMilConsume = nation.tier === "D" ? armySize2 * 0.1 : totalPop < 50 ? 0 : armySize2 * 0.5;
-  const civilianRations = totalPop * 0.1;
-  const foodConsumed = foodMilConsume + civilianRations;
-  const routes = operatingRoutes(nation, state);
-  const imports = routes.reduce((sum, def) => sum + Math.max(0, def.yield.food ?? 0), 0);
-  foodProduced += imports;
-  const receipts = foodProduced + subsidy;
-  let routeInfluence = 0, exports = 0;
-  for (const def of routes) {
-    const yields = tradeRouteYield(def, nation);
-    if (yields.food < 0) {
-      const available = Math.max(0, Math.floor(nation.resources.food + receipts - foodConsumed - exports));
-      const delivered = Math.min(available, -yields.food);
-      const fulfilled = delivered / -yields.food;
-      yields.food = -delivered;
-      yields.gold *= fulfilled;
-      yields.influence = Math.floor(yields.influence * fulfilled);
-      exports += delivered;
-    }
-    tradeIncome += yields.gold;
-    routeInfluence += yields.influence;
-    const opening = nation.activeTradeRoutes.find((r) => r.routeId === def.id);
-    shipments.push({ routeId: def.id, ...yields, opened: opening?.establishedTurn === state.turn - 1 });
-  }
-  let contract;
-  const agreement = nation.grainContract;
-  if (agreement) {
-    const partner = state.nations[agreement.partnerId];
-    const atWar2 = relations.some((r) => r.from === nation.id && r.to === agreement.partnerId && r.treaty === "war");
-    const trading = partner && !partner.defeated && !atWar2;
-    const available = Math.max(0, Math.floor(nation.resources.food + receipts - foodConsumed - exports));
-    const delivered = trading ? Math.min(available, agreement.quantity) : 0;
-    contract = {
-      partnerId: agreement.partnerId,
-      food: -delivered,
-      gold: 2 * delivered,
-      yearsLeft: trading ? Math.max(0, agreement.yearsLeft - 1) : 0
-    };
-    tradeIncome += contract.gold;
-    exports += delivered;
-  }
-  const income = netTax + tradeIncome + buildingIncome;
-  const dGold = income + Math.round(income * (cm.goldMod ?? 0) / 100) + subsidy - militaryExpense;
-  dInfluence += routeInfluence + nation.tech.culture * 0.5 * (nation.policyMods?.influenceMod ?? 1);
-  const researchProduced = computeSciPt(scholars, 0, false) + buildingYields.sciPt;
-  const finalAdminPt = 3 + Math.floor(nation.government.efficiency / 25) + buildingYields.adminPt;
-  const netFood = receipts - foodConsumed - exports;
-  return {
-    taxIncome,
-    tradeIncome,
-    buildingIncome,
-    corruptionLoss,
-    militaryExpense,
-    foodProduced,
-    foodConsumed,
-    woodProduced: wood,
-    ironProduced: iron,
-    ...shipments.length || harvests.length || contract ? { economicReturns: { ...contract && { contract }, routes: shipments, harvests, grainBalance: netFood } } : {},
-    grain: {
-      exports,
-      receipts,
-      civilianRations,
-      armyRations: foodMilConsume,
-      net: netFood,
-      shortageExpected: nation.resources.food + netFood < totalPop * 0.4
-    },
-    delta: {
-      gold: Math.max(-50 - nation.resources.gold, dGold),
-      wood,
-      iron,
-      influence: dInfluence,
-      adminPt: finalAdminPt - nation.resources.adminPt,
-      // 覆写转 delta
-      sciPt: Math.round(researchProduced * (cm.sciPtMod ?? 1) * (govDef?.perTurn?.sciPtMod ?? 1)),
-      supply: buildingYields.supply,
-      food: netFood
-    }
-  };
-}
-function applyEconomyResult(nation, result) {
-  const contract = result.economicReturns?.contract;
-  if (contract && nation.grainContract) {
-    if (contract.yearsLeft === 0) delete nation.grainContract;
-    else nation.grainContract = { ...nation.grainContract, yearsLeft: contract.yearsLeft };
-  }
-  nation.resources.gold += result.delta.gold;
-  nation.resources.food += result.delta.food;
-  nation.resources.wood += result.delta.wood;
-  nation.resources.iron += result.delta.iron;
-  nation.resources.influence += result.delta.influence;
-  nation.resources.adminPt += result.delta.adminPt;
-  nation.resources.sciPt += result.delta.sciPt;
-  nation.resources.supply += result.delta.supply;
-}
-function openingBlocker(nation, def, state) {
-  if (nation.activeTradeRoutes.some((r) => r.routeId === def.id)) return "\u5DF2\u5EFA\u7ACB";
-  const blocked = routeAccessBlocker(def, state, nation);
-  if (blocked) return blocked;
-  if (nation.tech.admin < def.prereqAdminLevel) return `\u9700\u884C\u653FLv${def.prereqAdminLevel}`;
-  return nation.resources.gold < def.costGold ? "\u91D1\u4E0D\u8DB3" : null;
-}
-function establishTradeRoute(nation, routeId, state) {
-  const def = tradeOffers(state, nation).find((r) => r.id === routeId);
-  if (!def) return { ok: false, reason: "\u8DEF\u7EBF\u4E0D\u5B58\u5728" };
-  const blocker = openingBlocker(nation, def, state);
-  if (blocker) return { ok: false, reason: blocker };
-  nation.resources.gold -= def.costGold;
-  nation.activeTradeRoutes.push({ routeId, establishedTurn: state.turn });
-  return { ok: true, routeName: def.name };
-}
-function tradeRouteYield(def, nation) {
-  const government = nation && GOVERNMENTS[nation.government.type];
-  const character = nation && nationalCharacterMods(nation.activeCharacterBonuses);
-  const multiplier = LENGTH_MOD[def.length] * (government?.perTurn?.tradeMod ?? 1) * (character?.tradeMod ?? 1);
-  return { gold: def.yield.gold * multiplier, influence: def.yield.influence, food: def.yield.food ?? 0 };
-}
-function canAfford(nation, gold, wood = 0, iron = 0) {
-  return nation.resources.gold >= gold && nation.resources.wood >= wood && nation.resources.iron >= iron;
-}
-function spend(nation, gold, wood = 0, iron = 0) {
-  nation.resources.gold -= gold;
-  nation.resources.wood -= wood;
-  nation.resources.iron -= iron;
-}
-
 // src/engine/population.ts
 var CLASS_INTEREST = {
   peasants: { tax: 1.5, food: 1.5, draft: 1, trade: 0.2, war: 0.5, religion: 0.5 },
@@ -5890,6 +5905,7 @@ function settlePopulationPure(nation, provinces, foodShortage, tradeFree, atWar2
   const popDelta = {};
   const classSatDelta = {};
   const classSatNew = {};
+  const nationalFoodNeed = provinces.reduce((sum, p) => sum + p.population, 0) * 0.8;
   const growthMod = (nationalCharacterMods(nation.activeCharacterBonuses).popGrowthMod ?? 1) * (nation.policyMods?.popGrowthMod ?? 1);
   for (const p of provinces) {
     const totalPop = p.population;
@@ -5897,7 +5913,7 @@ function settlePopulationPure(nation, provinces, foodShortage, tradeFree, atWar2
       population: totalPop,
       baseGrowth: 0.01,
       food: nation.resources.food,
-      foodNeed: totalPop * 0.8,
+      foodNeed: nationalFoodNeed,
       stability: nation.government.stability,
       atWar: atWar2,
       plague: false,
@@ -6087,9 +6103,14 @@ function agendaFactors(agenda, initiator, target, relations, state) {
       ];
   }
 }
+function isAccordActive(state, accord) {
+  const left = state.nations[accord.partyA];
+  const right = state.nations[accord.partyB];
+  return accord.expiresTurn >= state.turn && !!left && !left.defeated && !!right && !right.defeated;
+}
 function getActiveAccord(state, left, right, agenda) {
   return state.diplomaticAccords.find(
-    (accord) => pairMatches(accord.partyA, accord.partyB, left, right) && accord.expiresTurn >= state.turn && (!agenda || accord.agenda === agenda)
+    (accord) => pairMatches(accord.partyA, accord.partyB, left, right) && isAccordActive(state, accord) && (!agenda || accord.agenda === agenda)
   );
 }
 function hasActiveNonAggressionAccord(state, left, right) {
@@ -6471,7 +6492,7 @@ function chargeWarCost(res, nation, size) {
   const delta = nationDelta(res, nation.id);
   delta.goldDelta -= cost.gold;
   delta.foodDelta -= cost.food;
-  delta.warExhaustionFinal = clamp((delta.warExhaustionFinal ?? nation.warExhaustion) + cost.exhaustionDelta, 0, 100);
+  delta.warExhaustionFinal = clamp((delta.warExhaustionFinal ?? nation.warExhaustion) + cost.exhaustionDelta * (nationalCharacterMods(nation.activeCharacterBonuses).warExhaustionMod ?? 1), 0, 100);
   return { cost, delta };
 }
 function frontArmy(result, nation, onFront) {
@@ -6488,7 +6509,8 @@ function cedeProvince(state, res, target, attacker, defender, war) {
   res.provFinals[target.id] = { ownerId: attacker.id, loyalty: 30, assimilation: 20, unrest: 40, garrison: 0, isCapital: false };
   const remaining = Object.values(state.provinces).filter((p) => projectedOwner(res, p) === defender.id);
   const capital = changes.capital ?? defender.capital;
-  const fallback = remaining.find((p) => target.adjacent.includes(p.id)) ?? remaining.find((p) => p.id === capital) ?? remaining[0];
+  const land = remaining.filter((p) => p.terrain !== "ocean");
+  const fallback = land.find((p) => target.adjacent.includes(p.id)) ?? land.find((p) => p.id === capital) ?? land[0];
   res.newChronicle.push({
     id: `peace_win_${war.id}_${state.turn}`,
     turn: state.turn,
@@ -6499,6 +6521,9 @@ function cedeProvince(state, res, target, attacker, defender, war) {
   });
   if (!fallback) {
     changes.defeated = true;
+    for (const water of remaining) {
+      res.provFinals[water.id] = { ...res.provFinals[water.id], ownerId: attacker.id, isCapital: false, garrison: 0 };
+    }
     if (attacker.isPlayer || state.sharedChronicles) res.newChronicle.push({
       turn: state.turn,
       kind: "victory",
@@ -6573,6 +6598,12 @@ function finalizeWars(state, res) {
   }
   res.atWarClear = Object.keys(state.nations).filter((id) => !stillFighting.has(id));
 }
+function fieldArmyPower(nation, army, terrainMod) {
+  const mods = nationalCharacterMods(nation.activeCharacterBonuses);
+  const morale = clamp(army.morale * (mods.moraleMod ?? 1), 0, 100);
+  const power = computeCombat({ army: { ...army, morale }, milLv: nation.tech.mil, general: nation.ruler.ability, terrainMod });
+  return power * (mods.combatMod ?? 1) * (nation.policyMods?.combatMod ?? 1);
+}
 function settleWarsPure(state) {
   const res = emptyWarResult();
   for (const war of state.wars) {
@@ -6593,18 +6624,8 @@ function settleWarsPure(state) {
     const garrison = res.provFinals[prov.id]?.garrison ?? prov.garrison;
     const terrain = prov?.terrain ?? "plain";
     const terrainMod = TERRAIN_COMBAT_MOD[terrain];
-    const attPower = computeCombat({
-      army: attackerArmy,
-      milLv: attacker.tech.mil,
-      general: attacker.ruler.ability,
-      terrainMod
-    }) * (nationalCharacterMods(attacker.activeCharacterBonuses).combatMod ?? 1) * (attacker.policyMods?.combatMod ?? 1);
-    const defPower = defenderArmy ? computeCombat({
-      army: defenderArmy,
-      milLv: defender.tech.mil,
-      general: defender.ruler.ability,
-      terrainMod: terrainMod * 1.1
-    }) * (nationalCharacterMods(defender.activeCharacterBonuses).combatMod ?? 1) * (defender.policyMods?.combatMod ?? 1) : garrison * 0.5;
+    const attPower = fieldArmyPower(attacker, attackerArmy, terrainMod);
+    const defPower = defenderArmy ? fieldArmyPower(defender, defenderArmy, terrainMod * 1.1) : garrison * 0.5;
     const result = resolveBattle(attPower, defPower, attackerArmy.size, defenderArmy?.size ?? garrison);
     const newProgress = clamp(war.progress + result.progressDelta, 0, 100);
     const reports = war.battleReports?.slice(-19) ?? [];
@@ -6702,6 +6723,12 @@ function applySettleWarsResult(state, result) {
     if (nation) nation.atWar = false;
   }
 }
+function recruitedHeadcount(nation, count) {
+  const mods = nationalCharacterMods(nation.activeCharacterBonuses);
+  const government = GOVERNMENTS[nation.government.type]?.mobilizationMultiplier ?? 1;
+  const multiplier = government * (mods.conscriptionMod ?? 1) * (mods.mobilizationMod ?? 1) * (nation.policyMods?.mobilizationMod ?? 1);
+  return Math.max(1, Math.round(count * multiplier));
+}
 function recruit(state, nation, province, count) {
   if (!Number.isSafeInteger(count) || count <= 0) return { ok: false, reason: "\u5F81\u5175\u6570\u91CF\u5FC5\u987B\u662F\u6B63\u6574\u6570" };
   const goldCost = count * 1.5;
@@ -6709,8 +6736,7 @@ function recruit(state, nation, province, count) {
   if (nation.resources.gold < goldCost) return { ok: false, reason: "\u91D1\u4E0D\u8DB3" };
   if (nation.resources.supply < supplyCost) return { ok: false, reason: "\u8865\u7ED9\u4E0D\u8DB3" };
   if (province.ownerId !== nation.id) return { ok: false, reason: "\u975E\u5DF1\u7701" };
-  const milBonus = nation.activeCharacterBonuses.includes("militarism") ? 1.2 : 1;
-  const actualCount = Math.round(count * milBonus * (nation.policyMods?.mobilizationMod ?? 1));
+  const actualCount = recruitedHeadcount(nation, count);
   if (province.population < actualCount) return { ok: false, reason: `\u4EBA\u53E3\u4E0D\u8DB3\uFF08\u5B9E\u9645\u9700 ${actualCount}\uFF09` };
   setProvincePopulation(province, province.population - actualCount);
   nation.resources.gold -= goldCost;
@@ -7421,9 +7447,6 @@ function recordEvent(state, nationId, eventId, optionIndex, index) {
 }
 
 // src/gameplay/warAssessment.ts
-function clamp2(v, min = 0, max = 100) {
-  return Math.max(min, Math.min(max, v));
-}
 function n(v) {
   return Math.round(v);
 }
@@ -7439,7 +7462,9 @@ function warDiplomacy(state, attackerId) {
   const allies = /* @__PURE__ */ new Map();
   for (const relation of state.relations) {
     if (relation.from === attackerId && !outgoing.has(relation.to)) outgoing.set(relation.to, relation);
-    if (relation.treaty === "alliance" && relation.relation >= 50) allies.set(relation.to, (allies.get(relation.to) ?? 0) + 1);
+    if (relation.treaty !== "alliance" || relation.relation < 50) continue;
+    const ally = state.nations[relation.from];
+    if (ally && !ally.defeated) allies.set(relation.to, (allies.get(relation.to) ?? 0) + 1);
   }
   return { outgoing, allies };
 }
@@ -7451,17 +7476,17 @@ function supplyScore(attacker, hasBorder = false) {
   const stock = attacker.resources.supply;
   const food = attacker.resources.food;
   const base = Math.min(65, stock * 0.45) + Math.min(25, Math.max(0, food) * 0.05) + (hasBorder ? 10 : -12);
-  return clamp2(base);
+  return clamp(base);
 }
 function fiscalScore(attacker) {
   if (!attacker) return 0;
   const gold = attacker.resources.gold;
   const corruptionPenalty = attacker.government.corruption * 0.25;
-  return clamp2(55 + Math.min(25, gold / 20) - corruptionPenalty);
+  return clamp(55 + Math.min(25, gold / 20) - corruptionPenalty);
 }
 function stabilityScore(attacker) {
   if (!attacker) return 0;
-  return clamp2(attacker.government.stability * 0.7 + attacker.government.legitimacy * 0.2 + attacker.government.efficiency * 0.1 - attacker.warExhaustion * 0.45);
+  return clamp(attacker.government.stability * 0.7 + attacker.government.legitimacy * 0.2 + attacker.government.efficiency * 0.1 - attacker.warExhaustion * 0.45);
 }
 function factor2(id, label, value, score, goodWhenHigh, detail) {
   const tone = goodWhenHigh ? score >= 65 ? "good" : score >= 40 ? "warn" : "danger" : score <= 35 ? "good" : score <= 60 ? "warn" : "danger";
@@ -7478,19 +7503,19 @@ function assessWar(state, attackerId, defenderId, targetProvinceId, diplomacy = 
   const target = state.provinces[targetProvinceId];
   const attPower = armyPower(attacker);
   const defPower = armyPower(defender) + (target?.garrison ?? 0) * 0.85;
-  const powerRatio = defPower <= 0 ? 100 : clamp2(attPower / defPower * 50, 0, 100);
+  const powerRatio = defPower <= 0 ? 100 : clamp(attPower / defPower * 50, 0, 100);
   const hasBorder = borderAccess(state, attackerId, target);
   const logistics = supplyScore(attacker, hasBorder);
   const fiscal = fiscalScore(attacker);
   const stability = stabilityScore(attacker);
   const relation = diplomacy.outgoing.get(defenderId);
   const goodwill = relation ? relation.relation - relation.threat + relation.trust * 0.25 + relation.tradeDep * 0.15 : 0;
-  const diplomaticRisk = clamp2(42 + (diplomacy.allies.get(defenderId) ?? 0) * 12 - (diplomacy.allies.get(attackerId) ?? 0) * 7 + Math.max(0, goodwill) * 0.25);
-  const exhaustionRisk = clamp2((attacker?.warExhaustion ?? 100) + Math.max(0, 55 - stability) * 0.45 + (hasBorder ? 0 : 12));
-  const readiness = clamp2(powerRatio * 0.42 + logistics * 0.22 + fiscal * 0.16 + stability * 0.14 + (100 - diplomaticRisk) * 0.06);
-  const winChance = clamp2(30 + powerRatio * 0.48 + logistics * 0.12 + stability * 0.08 - diplomaticRisk * 0.08);
-  const fiscalPressure = clamp2(100 - fiscal + Math.max(0, defPower - attPower) / 300);
-  const logisticsPressure = clamp2(100 - logistics);
+  const diplomaticRisk = clamp(42 + (diplomacy.allies.get(defenderId) ?? 0) * 12 - (diplomacy.allies.get(attackerId) ?? 0) * 7 + Math.max(0, goodwill) * 0.25);
+  const exhaustionRisk = clamp((attacker?.warExhaustion ?? 100) + Math.max(0, 55 - stability) * 0.45 + (hasBorder ? 0 : 12));
+  const readiness = clamp(powerRatio * 0.42 + logistics * 0.22 + fiscal * 0.16 + stability * 0.14 + (100 - diplomaticRisk) * 0.06);
+  const winChance = clamp(30 + powerRatio * 0.48 + logistics * 0.12 + stability * 0.08 - diplomaticRisk * 0.08);
+  const fiscalPressure = clamp(100 - fiscal + Math.max(0, defPower - attPower) / 300);
+  const logisticsPressure = clamp(100 - logistics);
   const recommendation = readiness >= 70 && winChance >= 62 && diplomaticRisk < 62 ? "attack_now" : readiness >= 48 && winChance >= 45 ? "prepare" : "avoid";
   const summary = recommendation === "attack_now" ? "\u519B\u529B\u3001\u540E\u52E4\u548C\u653F\u6CBB\u6761\u4EF6\u57FA\u672C\u652F\u6301\u5F00\u6218\u3002" : recommendation === "prepare" ? "\u5177\u5907\u90E8\u5206\u673A\u4F1A\uFF0C\u4F46\u5EFA\u8BAE\u5148\u8865\u7ED9\u3001\u964D\u538C\u6218\u6216\u6539\u5584\u5916\u4EA4\u3002" : "\u5F53\u524D\u5F00\u6218\u4F1A\u653E\u5927\u8D22\u653F\u3001\u540E\u52E4\u6216\u5916\u4EA4\u98CE\u9669\u3002";
   return {
@@ -7518,9 +7543,6 @@ function assessWar(state, attackerId, defenderId, targetProvinceId, diplomacy = 
 }
 
 // src/gameplay/aiWarDecision.ts
-function clamp3(v, min = 0, max = 100) {
-  return Math.max(min, Math.min(max, v));
-}
 function n2(v) {
   return Math.round(v);
 }
@@ -7546,7 +7568,7 @@ function buildCandidate(state, attackerId, target, diplomacy) {
   const expansionBias = nation?.tendency.expansionist ?? 50;
   const militarism = nation?.tendency.militarism ?? 50;
   const commercePenalty = Math.max(0, (nation?.tendency.commerce ?? 50) - 55) * 0.25;
-  const score = clamp3(
+  const score = clamp(
     assessment.readiness * 0.34 + assessment.winChance * 0.32 + (100 - assessment.diplomaticRisk) * 0.12 + (100 - assessment.exhaustionRisk) * 0.1 + expansionBias * 0.07 + militarism * 0.05 - commercePenalty
   );
   const reasons = [
@@ -7575,7 +7597,7 @@ function decideAiWar(state, attackerId) {
       attackerId,
       type: "declare",
       label: `\u5BA3\u6218 ${best.targetName}`,
-      confidence: clamp3(best.score),
+      confidence: clamp(best.score),
       candidate: best,
       alternatives: candidates.slice(1, 4),
       reasons: [`\u8FDB\u653B\u503E\u5411 ${n2(aggression)}\uFF0C\u5F00\u6218\u9608\u503C ${threshold}\u3002`, ...best.reasons]
@@ -7586,7 +7608,7 @@ function decideAiWar(state, attackerId) {
       attackerId,
       type: "prepare",
       label: `\u51C6\u5907\u8FDB\u653B ${best.targetName}`,
-      confidence: clamp3(best.score),
+      confidence: clamp(best.score),
       candidate: best,
       alternatives: candidates.slice(1, 4),
       reasons: [`\u5019\u9009\u76EE\u6807\u63A5\u8FD1\u5BA3\u6218\u9608\u503C ${threshold}\uFF0C\u4F46\u4ECD\u9700\u6574\u5907\u3002`, ...best.reasons]
@@ -7596,7 +7618,7 @@ function decideAiWar(state, attackerId) {
     attackerId,
     type: "avoid",
     label: "\u907F\u514D\u5F00\u6218",
-    confidence: clamp3(100 - best.score),
+    confidence: clamp(100 - best.score),
     candidate: best,
     alternatives: candidates.slice(1, 4),
     reasons: [`\u6700\u4F73\u76EE\u6807\u8BC4\u5206 ${best.score}\uFF0C\u4F4E\u4E8E\u5BA3\u6218\u9608\u503C ${threshold}\u3002`, ...best.reasons]
@@ -7706,7 +7728,7 @@ function chooseExpansionOpportunity(nation, state, w, provs) {
   if (!best) return null;
   return { actionId: "declare_war", weight: (6 + Math.min(8, best.score / 18)) * w.declareWar, target: best.province.ownerId, targetProvinceId: best.province.id, reason: "weak_neighbor" };
 }
-function planAITurn(nation, state, rng) {
+function planAITurn(nation, state, rng, foodReserve = nation.resources.food) {
   void rng;
   const actions = [];
   const provs = provincesOf(nation.id, state.provinces);
@@ -7714,7 +7736,7 @@ function planAITurn(nation, state, rng) {
   const def = NATIONS.find((n3) => n3.id === nation.id);
   const w = def ? def.aiWeights : defaultAIWeights(nation.tier);
   const lowGold = nation.resources.gold < 100;
-  const lowFood = nation.resources.food < provs.reduce((s, p) => s + p.population, 0) * 0.3;
+  const lowFood = foodReserve < provs.reduce((s, p) => s + p.population, 0) * 0.3;
   const lowStab = nation.government.stability < 40;
   const hasRebellionRisk = provs.some((p) => p.rebellionRisk > 50);
   const atWar2 = nation.atWar;
@@ -7757,7 +7779,7 @@ function planAITurn(nation, state, rng) {
   const planned = !atWar2 ? mergeAiWarActionPlan(state, nation.id, actions) : actions;
   planned.sort((a, b) => b.weight - a.weight);
   const foodConsume = provs.reduce((s, p) => s + p.population, 0) * 0.1;
-  if (nation.resources.food < foodConsume * 2) {
+  if (foodReserve < foodConsume * 2) {
     const existingFarm = planned.findIndex((action) => action.actionId === "build_farm");
     if (existingFarm >= 0) planned.splice(existingFarm, 1);
     if (farmTarget) planned.unshift({ actionId: "build_farm", weight: 99, target: farmTarget });
@@ -7780,8 +7802,9 @@ function leastFarmProvince(provs) {
 function buildAIImprovement(state, nation, province, id) {
   const def = BUILDINGS[id];
   if (!province || province.ownerId !== nation.id || province.buildings.filter((b) => b.defId === id).length >= def.maxPerProvince) return;
-  if (!canAfford(nation, def.costGold, def.costWood, def.costIron)) return;
-  spend(nation, def.costGold, def.costWood, def.costIron);
+  const { gold, wood, iron } = constructionCost(nation, def);
+  if (!canAfford(nation, gold, wood, iron)) return;
+  spend(nation, gold, wood, iron);
   province.buildings.push({ id: allocateEntityId(state, "building"), defId: id, provinceId: province.id, level: 1 });
 }
 function moveCapitalArmyToFront(nation, state, targetProvinceId) {
@@ -7823,7 +7846,7 @@ function executeAIAction(nation, action, state) {
       break;
     case "recruit": {
       const province = action.target && state.provinces[action.target];
-      if (province && province.population > 50) recruit(state, nation, province, 50);
+      if (province) recruit(state, nation, province, 50);
       break;
     }
     case "research": {
@@ -7892,8 +7915,8 @@ function executeAIAction(nation, action, state) {
     }
   }
 }
-function processAITurnFull(nation, state, rng) {
-  const actions = planAITurn(nation, state, rng);
+function processAITurnFull(nation, state, rng, foodReserve = nation.resources.food) {
+  const actions = planAITurn(nation, state, rng, foodReserve);
   for (const a of actions) executeAIAction(nation, a, state);
 }
 function processAITurnLite(nation, state, rng) {
@@ -7912,13 +7935,13 @@ function processAITurnLite(nation, state, rng) {
     if (partner) signAITrade(state, nation, partner.to, 5);
   }
 }
-function processAITurnStatic(nation, state) {
+function processAITurnStatic(nation, state, foodReserve = nation.resources.food) {
   if (nation.government.stability < 45) nation.government.stability += 0.5;
   if (nation.government.stability > 55) nation.government.stability -= 0.5;
   const provs = provincesOf(nation.id, state.provinces);
   if (provs.length > 0) {
     const foodConsume = provs.reduce((s, p) => s + p.population, 0) * 0.1;
-    if (nation.resources.food < foodConsume * 2) {
+    if (foodReserve < foodConsume * 2) {
       const target = provs.slice().sort((a, b) => {
         const af = a.buildings.filter((x) => x.defId === "farm").length;
         const bf = b.buildings.filter((x) => x.defId === "farm").length;
@@ -7940,16 +7963,17 @@ function buildPlayerNeighborSet(state) {
   }
   return neighbors;
 }
-function processAITurn(state, excludedNationIds = /* @__PURE__ */ new Set()) {
+function processAITurn(state, excludedNationIds = /* @__PURE__ */ new Set(), openingNations = state.nations) {
   const rng = mulberry32(state.seed ^ 25214903917);
   const playerNeighbors = buildPlayerNeighborSet(state);
   for (const nation of Object.values(state.nations)) {
     if (nation.isPlayer || excludedNationIds.has(nation.id)) continue;
     if (nation.defeated) continue;
+    const foodReserve = Math.min(nation.resources.food, openingNations[nation.id]?.resources.food ?? nation.resources.food);
     const tier = nation.tier;
-    if (tier === "S" || tier === "A" || playerNeighbors.has(nation.id)) processAITurnFull(nation, state, rng);
+    if (tier === "S" || tier === "A" || playerNeighbors.has(nation.id)) processAITurnFull(nation, state, rng, foodReserve);
     else if (tier === "B" || tier === "C") processAITurnLite(nation, state, rng);
-    else if (state.turn % 10 === 0) processAITurnStatic(nation, state);
+    else if (state.turn % 10 === 0) processAITurnStatic(nation, state, foodReserve);
   }
   return state;
 }
@@ -8014,9 +8038,6 @@ function ageRulersPure(nation, rng) {
 }
 
 // src/gameplay/strategyFocus.ts
-function clamp4(v, min = 0, max = 100) {
-  return Math.max(min, Math.min(max, v));
-}
 function playerId(state) {
   if (state.playerNationId && state.nations[state.playerNationId]) return state.playerNationId;
   return Object.values(state.nations).find((n3) => n3.isPlayer && !n3.defeated)?.id ?? Object.keys(state.nations)[0];
@@ -8037,35 +8058,35 @@ function applyPlayerFocus(state, focus, pid = playerId(state)) {
     return { state: next, note: "\u5747\u8861\u56FD\u7B56\uFF1A\u884C\u653F\u70B9 +1" };
   }
   if (focus === "stability") {
-    p.government.stability = clamp4(p.government.stability + 1);
+    p.government.stability = clamp(p.government.stability + 1);
     p.resources.gold -= Math.max(4, Math.round(scale * 1.5));
-    for (const prov of provs) next.provinces[prov.id] = { ...prov, unrest: clamp4(prov.unrest - 1), rebellionRisk: clamp4(prov.rebellionRisk - 1) };
+    for (const prov of provs) next.provinces[prov.id] = { ...prov, unrest: clamp(prov.unrest - 1), rebellionRisk: clamp(prov.rebellionRisk - 1) };
     return { state: next, note: "\u5B89\u6C11\u56FD\u7B56\uFF1A\u5B89\u5B9A +1\uFF0C\u5730\u65B9\u4E0D\u6EE1\u4E0B\u964D" };
   }
   if (focus === "prosperity") {
     p.resources.gold += Math.round(6 + scale * 3);
     p.resources.food += Math.round(8 + scale * 4);
-    p.government.corruption = clamp4(p.government.corruption + 0.5);
+    p.government.corruption = clamp(p.government.corruption + 0.5);
     return { state: next, note: "\u5BCC\u56FD\u56FD\u7B56\uFF1A\u56FD\u5E93\u4E0E\u7CAE\u50A8\u589E\u957F\uFF0C\u8150\u8D25\u7565\u5347" };
   }
   if (focus === "military") {
     p.resources.supply += 8;
-    p.warExhaustion = clamp4(p.warExhaustion + 0.5);
-    p.army = p.army.map((a) => ({ ...a, morale: clamp4(a.morale + 1), training: clamp4(a.training + 1), supply: clamp4(a.supply + 2) }));
+    p.warExhaustion = clamp(p.warExhaustion + 0.5);
+    p.army = p.army.map((a) => ({ ...a, morale: clamp(a.morale + 1), training: clamp(a.training + 1), supply: clamp(a.supply + 2) }));
     return { state: next, note: "\u5F3A\u519B\u56FD\u7B56\uFF1A\u8865\u7ED9\u589E\u957F\uFF0C\u519B\u961F\u58EB\u6C14\u4E0E\u8BAD\u7EC3\u63D0\u5347" };
   }
   if (focus === "diplomacy") {
     p.resources.influence += 4;
     for (const r of next.relations) if (r.from === pid || r.to === pid) {
-      r.relation = clamp4(r.relation + 1, -100, 100);
-      r.trust = clamp4(r.trust + 0.5, 0, 100);
-      r.threat = clamp4(r.threat - 0.5, 0, 100);
+      r.relation = clamp(r.relation + 1, -100, 100);
+      r.trust = clamp(r.trust + 0.5, 0, 100);
+      r.threat = clamp(r.threat - 0.5, 0, 100);
     }
     return { state: next, note: "\u7766\u90BB\u56FD\u7B56\uFF1A\u5F71\u54CD\u529B\u589E\u52A0\uFF0C\u5468\u8FB9\u5173\u7CFB\u7565\u6709\u6539\u5584" };
   }
   p.resources.sciPt += 4;
   p.resources.adminPt += 1;
-  p.government.stability = clamp4(p.government.stability - 1);
+  p.government.stability = clamp(p.government.stability - 1);
   return { state: next, note: "\u6539\u9769\u56FD\u7B56\uFF1A\u79D1\u7814\u4E0E\u884C\u653F\u589E\u957F\uFF0C\u77ED\u671F\u5B89\u5B9A\u627F\u538B" };
 }
 
@@ -8084,20 +8105,12 @@ function groupByNation(items, nationId) {
   }
   return groups;
 }
-function runAITurnPhase(state, playerId2, rng, options = {}) {
-  const humanNationIds = options.humanNationIds ?? /* @__PURE__ */ new Set();
-  processAITurn(state, humanNationIds);
-  const eventAvailability = options.eventAvailability ?? createEventAvailabilityIndex(state);
+function settleAIDomesticAffairs(state, rulers) {
   const provincesByOwner = groupByNation(Object.values(state.provinces), (p) => p.ownerId);
   const relationsBySource = groupByNation(state.relations, (r) => r.from);
-  for (const nation of Object.values(state.nations)) {
-    if (nation.id === playerId2 || nation.isPlayer || nation.defeated) continue;
-    if (humanNationIds.has(nation.id)) {
-      refreshActiveCharacters(nation);
-      continue;
-    }
-    const provinces = provincesByOwner.get(nation.id) ?? [];
-    if (provinces.length === 0) continue;
+  for (const [id, provinces] of provincesByOwner) {
+    const nation = state.nations[id];
+    if (!nation || nation.defeated || rulers.has(id)) continue;
     const economy = settleEconomy(nation, state, provinces, relationsBySource.get(nation.id) ?? []);
     for (const province of provinces) if (province.priorAgriBase !== void 0) delete province.priorAgriBase;
     settlePopulation(nation, provinces, economy.grain.shortageExpected, true, nation.atWar, false);
@@ -8105,6 +8118,21 @@ function runAITurnPhase(state, playerId2, rng, options = {}) {
     lawPerTurnEffects(nation, provinces);
     settleTechnology(nation, state);
     settleCultureReligion(nation, state, provinces);
+  }
+}
+function runAITurnPhase(state, playerId2, rng, options = {}) {
+  const humanNationIds = options.humanNationIds ?? /* @__PURE__ */ new Set();
+  processAITurn(state, humanNationIds, options.openingNations);
+  const eventAvailability = options.eventAvailability ?? createEventAvailabilityIndex(state);
+  const provincesByOwner = groupByNation(Object.values(state.provinces), (p) => p.ownerId);
+  for (const nation of Object.values(state.nations)) {
+    if (nation.id === playerId2 || nation.isPlayer || nation.defeated) continue;
+    if (humanNationIds.has(nation.id)) {
+      refreshActiveCharacters(nation);
+      continue;
+    }
+    const provinces = provincesByOwner.get(nation.id);
+    if (!provinces?.length) continue;
     nation.resources.influence = Math.min(nation.resources.influence + 3, 100);
     for (const eventId of rollEvents(nation, state, rng, 1, eventAvailability, provinces)) {
       const event = EVENT_BY_ID[eventId];
@@ -8155,7 +8183,7 @@ function resolveFailuresAndRebellions(state, playerId2, startingCapital = state.
     return;
   }
   const rebelProvinces = provinces.filter((province) => {
-    if (province.rebellionRisk < 100) return false;
+    if (province.terrain === "ocean" || province.rebellionRisk < 100) return false;
     const suppression = Math.min(60, Math.floor(province.garrison / 50) * 20);
     return province.rebellionRisk - suppression >= 100;
   });
@@ -8226,7 +8254,7 @@ function resolveFailuresAndRebellions(state, playerId2, startingCapital = state.
   if (!newRebels.length) return;
   if (state.provinces[player.capital]?.ownerId !== playerId2) {
     state.victory.type = "fail_capital_lost";
-    const fallback = provinces.find((p) => p.ownerId === playerId2);
+    const fallback = provinces.find((p) => p.ownerId === playerId2 && p.terrain !== "ocean");
     if (fallback) {
       player.capital = fallback.id;
       fallback.isCapital = true;
@@ -8386,6 +8414,7 @@ function processTurn(state, options = {}) {
   const playerId2 = findPlayerId(next);
   const humanIds = new Set(options.humanNationIds ?? []);
   const rulers = new Map([playerId2, ...[...humanIds].sort().filter((id) => id !== playerId2 && next.nations[id] && !next.nations[id].defeated)].map((id) => [id, settleRuler(next, id)]));
+  settleAIDomesticAffairs(next, new Set(rulers.keys()));
   settleDiplomacy(next);
   settleDiplomaticAccords(next);
   const battles = settleWarsPure(next);
@@ -8416,7 +8445,7 @@ function processTurn(state, options = {}) {
   }
   const aiCaretaker = !!options.sharedWorld && !humanIds.size;
   if (aiCaretaker) next.nations[playerId2].isPlayer = false;
-  runAITurnPhase(next, playerId2, rng, { humanNationIds: humanIds, eventAvailability: availableEvents });
+  runAITurnPhase(next, playerId2, rng, { humanNationIds: humanIds, eventAvailability: availableEvents, openingNations: state.nations });
   if (aiCaretaker) {
     resolvePendingEventsForAI(next.nations[playerId2], next, rng, void 0, availableEvents);
     next.nations[playerId2].isPlayer = true;
@@ -9672,7 +9701,7 @@ function spendAdmin(player, amount) {
   player.resources.adminPt -= amount;
   return null;
 }
-function clamp5(value, min, max) {
+function clamp2(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 function hasTech2(player, techId) {
@@ -9692,7 +9721,7 @@ function validForeignTarget(state, player, targetId) {
 function setTaxRateAction(state, rate) {
   return runGameAction(state, (_working, player) => {
     if (!Number.isFinite(rate)) return failure("\u7A0E\u7387\u5FC5\u987B\u662F\u6709\u6548\u6570\u5B57");
-    player.taxRate = clamp5(rate, 0, 0.5);
+    player.taxRate = clamp2(rate, 0, 0.5);
     return success(`\u7A0E\u7387\u8C03\u6574\u4E3A ${Math.round(player.taxRate * 100)}%`);
   });
 }
@@ -9704,14 +9733,14 @@ function appeaseFactionAction(state, factionId) {
     const apFailure = spendAdmin(player, 1);
     if (apFailure) return apFailure;
     player.resources.gold -= 30;
-    faction.satisfaction = clamp5(faction.satisfaction + 8, 0, 100);
+    faction.satisfaction = clamp2(faction.satisfaction + 8, 0, 100);
     return success(`\u5B89\u629A\u4E86 ${factionId}`);
   });
 }
-function constructionBlocker(player, province, definition) {
+function constructionBlocker(player, province, definition, cost = constructionCost(player, definition)) {
   if (!hasTech2(player, definition.prereqTech)) return `\u7F3A\u5C11\u524D\u7F6E\u79D1\u6280\uFF1A${definition.prereqTech}`;
   if (definition.maxPerProvince > 0 && province.buildings.filter((b) => b.defId === definition.id).length >= definition.maxPerProvince) return "\u5DF2\u8FBE\u5EFA\u9020\u4E0A\u9650";
-  if (player.resources.gold < definition.costGold || player.resources.wood < definition.costWood || player.resources.iron < definition.costIron) return "\u5EFA\u9020\u8D44\u6E90\u4E0D\u8DB3";
+  if (!canAfford(player, cost.gold, cost.wood, cost.iron)) return "\u5EFA\u9020\u8D44\u6E90\u4E0D\u8DB3";
   if (player.resources.adminPt < definition.costAction) return `\u884C\u52A8\u70B9\u4E0D\u8DB3\uFF08\u9700 ${definition.costAction}\uFF09`;
   return null;
 }
@@ -9720,12 +9749,11 @@ function buildAction(state, provinceId, buildingDefId) {
     const province = working.provinces[provinceId];
     const definition = BUILDINGS[buildingDefId];
     if (!province || province.ownerId !== player.id || !definition) return failure("\u65E0\u6CD5\u5728\u8BE5\u7701\u5EFA\u9020");
-    const blocker = constructionBlocker(player, province, definition);
+    const cost = constructionCost(player, definition);
+    const blocker = constructionBlocker(player, province, definition, cost);
     if (blocker) return failure(blocker);
     player.resources.adminPt -= definition.costAction;
-    player.resources.gold -= definition.costGold;
-    player.resources.wood -= definition.costWood;
-    player.resources.iron -= definition.costIron;
+    spend(player, cost.gold, cost.wood, cost.iron);
     province.buildings.push({ id: allocateEntityId(working, "building"), defId: definition.id, provinceId, level: 1 });
     return success(`\u5728 ${province.name} \u5EFA\u9020\u4E86 ${definition.name}`);
   });
@@ -9783,15 +9811,15 @@ function improveRelationAction(state, targetId) {
     if (apFailure) return apFailure;
     player.resources.influence -= 20;
     for (const relation of pair) {
-      relation.relation = clamp5(relation.relation + 5, -100, 100);
-      relation.trust = clamp5(relation.trust + 4, 0, 100);
+      relation.relation = clamp2(relation.relation + 5, -100, 100);
+      relation.trust = clamp2(relation.trust + 4, 0, 100);
     }
     recordDiplomaticIncident(working, target.id, player.id, "envoy", 7, "\u6D3E\u9063\u4F7F\u8282\u5E76\u5151\u73B0\u4E86\u6539\u5584\u5173\u7CFB\u7684\u627F\u8BFA");
     return success(`\u6539\u5584\u4E86\u4E0E ${target.name} \u7684\u5173\u7CFB`);
   });
 }
-function tradeTreatyBlocker(state, targetId) {
-  const player = state.nations[state.playerNationId];
+function tradeTreatyBlocker(state, targetId, nationId = state.playerNationId) {
+  const player = state.nations[nationId];
   const pair = peacefulRelationPair(state, player.id, targetId);
   if (!pair || pair.some((r) => r.treaty !== "none")) return "\u65E0\u6CD5\u5EFA\u7ACB\u8D38\u6613";
   if (pair[0].relation < 0) return "\u9700\u5148\u6539\u5584\u5173\u7CFB";
@@ -9842,12 +9870,12 @@ function espionageAction(state, targetId, kind) {
     if (kind === "steal_tech") player.resources.sciPt += 30;
     if (kind === "foment_rebellion") {
       Object.values(working.provinces).filter((province) => province.ownerId === target.id).slice(0, 2).forEach((province) => {
-        province.unrest = clamp5(province.unrest + 8, 0, 100);
-        province.rebellionRisk = clamp5(province.rebellionRisk + 6, 0, 100);
+        province.unrest = clamp2(province.unrest + 8, 0, 100);
+        province.rebellionRisk = clamp2(province.rebellionRisk + 6, 0, 100);
       });
     }
     if (kind === "spy_military") messages.push(`${target.name} \u519B\u529B\u7EA6 ${target.army.reduce((total, army) => total + army.size, 0)}`);
-    for (const relation of pair) relation.trust = clamp5(relation.trust - 5, 0, 100);
+    for (const relation of pair) relation.trust = clamp2(relation.trust - 5, 0, 100);
     recordDiplomaticIncident(working, target.id, player.id, "espionage", -18, "\u9488\u5BF9\u672C\u56FD\u5B9E\u65BD\u4E86\u79D8\u5BC6\u884C\u52A8");
     messages.push("\u95F4\u8C0D\u884C\u52A8\u5B8C\u6210");
     return success(...messages);
@@ -9864,8 +9892,8 @@ function dynasticMarriageAction(state, targetId) {
     player.resources.influence -= 30;
     player.resources.gold -= 80;
     for (const relation of pair) {
-      relation.relation = clamp5(relation.relation + 15, -100, 100);
-      relation.trust = clamp5(relation.trust + 10, 0, 100);
+      relation.relation = clamp2(relation.relation + 15, -100, 100);
+      relation.trust = clamp2(relation.trust + 10, 0, 100);
     }
     recordDiplomaticIncident(working, target.id, player.id, "marriage", 18, "\u901A\u8FC7\u738B\u5BA4\u8054\u59FB\u5EFA\u7ACB\u4E86\u957F\u671F\u7EBD\u5E26");
     return success(`\u4E0E ${target.name} \u8054\u59FB\u6210\u529F`);
@@ -9882,7 +9910,7 @@ function culturalExportAction(state, targetId) {
     if (apFailure) return apFailure;
     player.resources.sciPt -= 30;
     player.resources.influence += 5;
-    for (const relation of pair) relation.relation = clamp5(relation.relation + 8, -100, 100);
+    for (const relation of pair) relation.relation = clamp2(relation.relation + 8, -100, 100);
     recordDiplomaticIncident(working, target.id, player.id, "culture", 8, "\u63A8\u52A8\u4E86\u53D7\u5230\u6B22\u8FCE\u7684\u6587\u5316\u4EA4\u6D41");
     return success(`\u5BF9 ${target.name} \u7684\u6587\u5316\u8F93\u51FA\u5B8C\u6210`);
   });
@@ -9896,9 +9924,10 @@ function recruitAction(state, provinceId, count) {
     if (!Number.isSafeInteger(count) || count <= 0) return failure("\u5F81\u5175\u6570\u91CF\u5FC5\u987B\u662F\u6B63\u6574\u6570");
     const apFailure = spendAdmin(player, 1);
     if (apFailure) return apFailure;
+    const before = province.population;
     const result = recruit(working, player, province, count);
     if (!result.ok) return failure(`\u5F81\u5175\u5931\u8D25\uFF1A${result.reason ?? "\u6761\u4EF6\u4E0D\u8DB3"}`);
-    return success(`\u5728 ${province.name} \u5F81\u5175 ${count} \u4EBA`);
+    return success(`\u5728 ${province.name} \u5F81\u5175 ${before - province.population} \u4EBA`);
   });
 }
 function declareWarAction(state, targetId, provinceId) {
@@ -10052,8 +10081,8 @@ function developProvinceAction(state, provinceId, kind) {
       const blocker = reclamationBlocker(player, province);
       if (blocker) return failure(blocker);
     }
-    const capitalArmy = player.army.find((army) => army.location === player.capital);
-    if (kind === "garrison_deploy" && (!capitalArmy || capitalArmy.size < 50)) return failure("\u9996\u90FD\u519B\u961F\u4E0D\u8DB3");
+    const capitalArmies = kind === "garrison_deploy" ? player.army.filter((a) => a.location === player.capital) : [];
+    if (kind === "garrison_deploy" && capitalArmies.reduce((sum, a) => sum + a.size, 0) < 50) return failure("\u9996\u90FD\u519B\u961F\u4E0D\u8DB3");
     if (kind === "garrison_recall" && province.garrison < 50) return failure("\u9A7B\u519B\u4E0D\u8DB3");
     const apFailure = spendAdmin(player, 1);
     if (apFailure) return apFailure;
@@ -10061,8 +10090,15 @@ function developProvinceAction(state, provinceId, kind) {
       player.resources.gold -= 60;
       province.priorAgriBase ??= province.agriBase;
       province.agriBase = Math.min(12, province.agriBase + 2);
-    } else if (kind === "garrison_deploy" && capitalArmy) {
-      capitalArmy.size -= 50;
+    } else if (kind === "garrison_deploy") {
+      let remaining = 50;
+      for (const army of capitalArmies) {
+        const sent = Math.min(army.size, remaining);
+        army.size -= sent;
+        remaining -= sent;
+        if (!remaining) break;
+      }
+      player.army = player.army.filter((army) => army.size > 0);
       province.garrison += 50;
     } else if (kind === "garrison_recall") {
       province.garrison -= 50;
@@ -10121,7 +10157,7 @@ function suppressRebellionAction(state) {
       }
     }
     removeRebelNations(working, rebels);
-    player.government.stability = clamp5(player.government.stability - 10, 0, 100);
+    player.government.stability = clamp2(player.government.stability - 10, 0, 100);
     addChronicle(working, { turn: working.turn, kind: "milestone_rebellion", title: "\u5185\u6218\u5E73\u5B9A", desc: "\u73A9\u5BB6\u4EE5\u6B66\u529B\u9547\u538B\u53DB\u4E71\u3002", actorId: player.id });
     return success("\u9547\u538B\u53DB\u4E71\u6210\u529F");
   });
@@ -10149,8 +10185,8 @@ function negotiateRebellionAction(state) {
     working.wars = working.wars.filter((war) => !(war.attackerId === player.id && rebels.includes(war.defenderId)) && !(war.defenderId === player.id && rebels.includes(war.attackerId)));
     syncWarFlags(working);
     player.civilWar = { active: false, rebels: [] };
-    player.government.legitimacy = clamp5(player.government.legitimacy - 15, 0, 100);
-    player.government.stability = clamp5(player.government.stability + 15, 0, 100);
+    player.government.legitimacy = clamp2(player.government.legitimacy - 15, 0, 100);
+    player.government.stability = clamp2(player.government.stability + 15, 0, 100);
     addChronicle(working, {
       turn: working.turn,
       kind: "milestone_rebellion",
@@ -10209,14 +10245,15 @@ function renewBorderPact(state, pending) {
 function decisionBlocker(state, pending, option2) {
   if (pending.eventId === RENEWAL_EVENT && option2 === 0) return renewalBlocker(state, pending);
   const needsPartner = option2 === 0 && (pending.eventId === "evt_eastern_envoy" || pending.eventId === "evt_grain_budget");
-  if (needsPartner && (!pending.partnerId || !state.nations[pending.partnerId] || state.nations[pending.partnerId].defeated || state.relations.some((r) => r.from === pending.nationId && r.to === pending.partnerId && r.treaty === "war"))) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  if (needsPartner && (!pending.partnerId || !peacefulRelationPair(state, pending.nationId, pending.partnerId))) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
   if (pending.eventId !== "evt_grain_budget" || option2 === 2) return null;
   const nation = state.nations[pending.nationId];
-  if (!nation || !pending.works) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
-  if (option2 === 0) return null;
-  const place = state.provinces[pending.works.provinceId];
-  if (place?.ownerId !== nation.id || place.agriBase >= 12) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
-  return nation.resources.gold < pending.works.price ? "\u91D1\u4E0D\u8DB3" : null;
+  const works = pending.works;
+  if (!nation || !works) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  if (option2 === 0) return Number.isSafeInteger(works.quantity) && works.quantity > 0 ? null : "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  const place = state.provinces[works.provinceId];
+  if (!Number.isSafeInteger(works.price) || works.price <= 0 || place?.ownerId !== nation.id || place.terrain === "ocean" || place.agriBase >= 12) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  return nation.resources.gold < works.price ? "\u91D1\u4E0D\u8DB3" : null;
 }
 function settleCampaignDecision(state, pending, option2) {
   const nation = state.nations[pending.nationId];
@@ -10236,9 +10273,9 @@ function settleCampaignDecision(state, pending, option2) {
   } else if (pending.eventId === RENEWAL_EVENT) {
     if (option2 === 0) detail = renewBorderPact(state, pending);
     else if (pending.partnerId && state.nations[pending.partnerId]) detail = `\u4E0E${state.nations[pending.partnerId].name}\u7684\u8FB9\u7EA6\u6309\u671F\u7ED3\u675F\u3002`;
-  } else if (pending.eventId === "evt_grain_budget" && pending.works && pending.partnerId) {
+  } else if (pending.eventId === "evt_grain_budget" && pending.works) {
     const { price, provinceId, quantity } = pending.works;
-    if (option2 === 0) nation.grainContract = { partnerId: pending.partnerId, quantity, yearsLeft: 3 };
+    if (option2 === 0 && pending.partnerId) nation.grainContract = { partnerId: pending.partnerId, quantity, yearsLeft: 3 };
     if (option2 === 1) {
       const province = state.provinces[provinceId];
       nation.resources.gold -= price;

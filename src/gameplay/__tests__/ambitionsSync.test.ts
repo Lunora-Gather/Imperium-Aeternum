@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState, createWorldState } from '../../engine/init';
 import { applyAmbitionsAfterTurn, getAmbitionSnapshot, syncAmbitionMeta } from '../ambitions';
+import { settleEconomyPure } from '../../engine/economy';
 import { tradeOffers } from '../../engine/tradeNetwork';
 import { advanceTurnPipeline } from '../turnPipeline';
 import type { GameState } from '../../types/game';
@@ -25,6 +26,26 @@ function establishEconomicFoundation(state: GameState): void {
 }
 
 describe('ambition progress synchronization', () => {
+  it('stops counting a fallen trading partner toward revenue and diplomatic victory', () => {
+    const state = syncAmbitionMeta(createInitialState());
+    const nation = player(state);
+    nation.resources.influence = 200;
+    const partners = state.relations.filter(r => r.from === nation.id).slice(0, 3).map(r => r.to);
+    for (const r of state.relations) {
+      if (r.from === nation.id || r.to === nation.id) {
+        const friendly = partners.includes(r.from === nation.id ? r.to : r.from);
+        r.relation = friendly ? 80 : 0;
+        r.treaty = friendly ? 'trade' : 'none';
+      }
+    }
+    expect(getAmbitionSnapshot(state).diplomacy.done).toBe(true);
+    state.nations[partners[0]].defeated = true;
+    expect(getAmbitionSnapshot(state).diplomacy).toMatchObject({ goodRelations: 2, done: false });
+    const revenue = settleEconomyPure(nation, state).tradeIncome;
+    state.relations = state.relations.filter(r => r.to !== partners[0] && r.from !== partners[0]);
+    expect(revenue).toBe(settleEconomyPure(nation, state).tradeIncome);
+  });
+
   it('uses the player’s belligerent status for both diplomatic victory and its preview', () => {
     const state = syncAmbitionMeta(createInitialState());
     const id = state.playerNationId;

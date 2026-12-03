@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createInitialState, provincesOf } from '../init';
 import { settleEconomyPure } from '../economy';
 import { applyEffect } from '../events';
-import { recruit } from '../military';
-import { settlePopulation } from '../population';
+import { declareWar, recruit } from '../military';
+import { processTurn } from '../turn';
+import { settlePopulation, settlePopulationPure } from '../population';
 import { setProvincePopulation } from '../provincePopulation';
-import { prepareSharedSnapshot } from '../../../scripts/shared-world-engine-entry';
+import { advanceSharedWorld, prepareSharedSnapshot } from '../../../scripts/shared-world-engine-entry';
 import { migrate, recoverMigratedSave } from '../../store/persistence';
 import { developProvinceAction, enactPolicyAction } from '../../gameplay/actions';
 import { buildEconomyAdvisorPlan } from '../../gameplay/economyAdvisor';
@@ -77,5 +78,57 @@ describe('provincial population and grain settlement', () => {
     const budget = settleEconomyPure(improved.state.nations[nation.id], improved.state).grain;
     expect(budget.net).toBeGreaterThan(after.grain.net);
     expect(buildEconomyAdvisorPlan(improved.state).foodBalance).toBe(Math.round(budget.net));
+  });
+});
+
+describe('annual production boundaries', () => {
+  it.each(['player captures', 'AI captures', 'two rulers'] as const)('settles provincial output once when ownership changes (%s)', mode => {
+    const state = createInitialState();
+    const home = state.provinces.p02; // Etruria
+    const foreign = state.provinces.p08; // Cisalpine Gaul
+    const [front, target] = mode === 'AI captures' ? [foreign, home] : [home, foreign];
+    const attacker = state.nations[front.ownerId];
+    const defender = state.nations[target.ownerId];
+    attacker.army[0].location = front.id;
+    defender.army = defender.army.filter(a => a.location !== target.id);
+    target.garrison = 0;
+    expect(declareWar(state, attacker.id, defender.id, target.id)).toBeTruthy();
+    const settle = (snapshot: typeof state) => mode === 'two rulers'
+      ? advanceSharedWorld(snapshot, [attacker.id, defender.id]) : processTurn(snapshot).state;
+    const rich = structuredClone(state);
+    rich.provinces[target.id].baseResources.wood = (target.baseResources.wood ?? 0) + 100;
+    const normal = settle(state);
+    const extra = settle(rich);
+    expect(normal.provinces[target.id].ownerId).toBe(attacker.id);
+    expect(extra.provinces[target.id].ownerId).toBe(attacker.id);
+    expect(extra.nations[defender.id].resources.wood - normal.nations[defender.id].resources.wood).toBe(100);
+    expect(extra.nations[attacker.id].resources.wood - normal.nations[attacker.id].resources.wood).toBe(0);
+  });
+
+  it('uses one national food stock for growth regardless of how residents are divided into provinces', () => {
+    const state = createInitialState();
+    const nation = state.nations[state.playerNationId];
+    nation.government.stability = 50;
+    nation.resources.food = 800;
+    const whole = structuredClone(state.provinces[nation.capital]);
+    setProvincePopulation(whole, 2000);
+    const split = ['west', 'east'].map(id => {
+      const part = structuredClone(whole);
+      part.id = id;
+      setProvincePopulation(part, 1000);
+      return part;
+    });
+    const growth = (provinces: typeof split) => settlePopulationPure(nation, provinces, false, true, false, false).totalGrowth;
+    expect(Math.abs(growth(split) - growth([whole]))).toBeLessThanOrEqual(1);
+  });
+
+  it('applies the government trade multiplier to ordinary trade before any route is opened', () => {
+    const state = createInitialState();
+    const nation = state.nations[state.playerNationId];
+    nation.activeTradeRoutes = [];
+    nation.government.type = 'monarchy';
+    const baseline = settleEconomyPure(nation, state);
+    nation.government.type = 'merchant_republic';
+    expect(settleEconomyPure(nation, state).tradeIncome).toBeCloseTo(baseline.tradeIncome * 1.15);
   });
 });

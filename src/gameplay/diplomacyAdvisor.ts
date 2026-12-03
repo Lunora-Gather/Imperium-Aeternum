@@ -1,6 +1,9 @@
 // V44 外交顾问：统一判断威胁、贸易、同盟和孤立风险。
 // 纯函数，不改 GameState；供 Dashboard、外交页和后续 AI 外交使用。
 
+import { clamp } from '../utils/math';
+import { relationsWithLivingPartners } from '../engine/init';
+import { tradeTreatyBlocker } from './actions/diplomacyActions';
 import type { DiplomaticRelation, GameState, Nation } from '../types/game';
 
 export type DiplomacyAdvisorTone = 'good' | 'warn' | 'danger';
@@ -40,9 +43,6 @@ export interface DiplomacyAdvisorPlan {
   candidates: DiplomacyAdvisorCandidate[];
 }
 
-function clamp(v: number, min = 0, max = 100): number {
-  return Math.max(min, Math.min(max, v));
-}
 
 function n(v: number): number {
   return Math.round(v);
@@ -50,10 +50,6 @@ function n(v: number): number {
 
 function toneFromPosture(posture: number): DiplomacyAdvisorTone {
   return posture < 42 ? 'danger' : posture < 66 ? 'warn' : 'good';
-}
-
-function relsFrom(state: GameState, nationId: string): DiplomaticRelation[] {
-  return state.relations.filter((r) => r.from === nationId && state.nations[r.to] && !state.nations[r.to].defeated);
 }
 
 function armyPower(nation?: Nation): number {
@@ -72,10 +68,11 @@ function candidateFor(state: GameState, rel: DiplomaticRelation, self: Nation): 
 
   if (rel.treaty === 'war') return { id: `war-${rel.to}`, nationId: rel.to, nationName: other.name, title: `稳定 ${other.name} 战线`, body: '当前处于战争状态，优先判断是否求和、调兵或寻找同盟。', tone: 'danger', score: n(90 + powerThreat * 0.08), action: 'prepare_defense', tab: 'military' };
   if (rel.treaty === 'truce' && rel.truceTurns > 0) return { id: `truce-${rel.to}`, nationId: rel.to, nationName: other.name, title: `利用 ${other.name} 停战窗口`, body: `还有 ${rel.truceTurns} 回合停战，可趁机恢复财政、补给或改善关系。`, tone: 'warn', score: n(62 + rel.truceTurns), action: 'hold', tab: 'diplomacy' };
-  if (hostility >= 62) return { id: `threat-${rel.to}`, nationId: rel.to, nationName: other.name, title: `防范 ${other.name}`, body: `关系 ${n(rel.relation)}、威胁 ${n(rel.threat)}，应改善关系或准备边防。`, tone: 'danger', score: n(hostility), action: self.resources.influence >= 20 ? 'improve_relation' : 'prepare_defense', tab: self.resources.influence >= 20 ? 'diplomacy' : 'military' };
-  if (rel.treaty === 'none' && rel.relation >= 50 && self.resources.influence >= 50) return { id: `alliance-${rel.to}`, nationId: rel.to, nationName: other.name, title: `争取 ${other.name} 同盟`, body: '关系和影响力已经接近同盟窗口，可用于形成安全纵深。', tone: 'good', score: n(opportunity + 18), action: 'seek_alliance', tab: 'diplomacy' };
-  if (rel.treaty === 'none' && rel.relation >= -10 && self.resources.influence >= 10) return { id: `trade-${rel.to}`, nationId: rel.to, nationName: other.name, title: `建立 ${other.name} 贸易`, body: '关系尚可，贸易能提升长期收入并减少敌意。', tone: 'good', score: n(opportunity + 10), action: 'make_trade', tab: 'diplomacy' };
-  if (rel.relation < 10 && self.resources.influence >= 20) return { id: `improve-${rel.to}`, nationId: rel.to, nationName: other.name, title: `改善 ${other.name} 关系`, body: '投入影响力降低未来战争和外交孤立风险。', tone: 'warn', score: n(45 - rel.relation * 0.2 + rel.threat * 0.15), action: 'improve_relation', tab: 'diplomacy' };
+  const canImprove = self.resources.influence >= 20 && self.resources.adminPt >= 1;
+  if (hostility >= 62) return { id: `threat-${rel.to}`, nationId: rel.to, nationName: other.name, title: `防范 ${other.name}`, body: `关系 ${n(rel.relation)}、威胁 ${n(rel.threat)}，应改善关系或准备边防。`, tone: 'danger', score: n(hostility), action: canImprove ? 'improve_relation' : 'prepare_defense', tab: canImprove ? 'diplomacy' : 'military' };
+  if ((rel.treaty === 'none' || rel.treaty === 'trade') && rel.relation >= 50 && self.resources.influence >= 50 && self.resources.adminPt >= 2) return { id: `alliance-${rel.to}`, nationId: rel.to, nationName: other.name, title: `争取 ${other.name} 同盟`, body: '关系和影响力已经接近同盟窗口，可用于形成安全纵深。', tone: 'good', score: n(opportunity + 18), action: 'seek_alliance', tab: 'diplomacy' };
+  if (rel.treaty === 'none' && !tradeTreatyBlocker(state, rel.to, self.id)) return { id: `trade-${rel.to}`, nationId: rel.to, nationName: other.name, title: `建立 ${other.name} 贸易`, body: '关系尚可，贸易能提升长期收入并减少敌意。', tone: 'good', score: n(opportunity + 10), action: 'make_trade', tab: 'diplomacy' };
+  if (rel.relation < 10 && canImprove) return { id: `improve-${rel.to}`, nationId: rel.to, nationName: other.name, title: `改善 ${other.name} 关系`, body: '投入影响力降低未来战争和外交孤立风险。', tone: 'warn', score: n(45 - rel.relation * 0.2 + rel.threat * 0.15), action: 'improve_relation', tab: 'diplomacy' };
   return null;
 }
 
@@ -85,7 +82,7 @@ export function buildDiplomacyAdvisorPlan(state: GameState, nationId: string = s
     return { nationId, title: '外交顾问：国家缺失', summary: '无法读取国家外交状态。', tone: 'danger', posture: 0, tradeCount: 0, allyCount: 0, warCount: 0, threatCount: 0, metrics: [], candidates: [] };
   }
 
-  const rels = relsFrom(state, nationId);
+  const rels = relationsWithLivingPartners(state, nationId);
   const tradeCount = rels.filter((r) => r.treaty === 'trade').length;
   const allyCount = rels.filter((r) => r.treaty === 'alliance').length;
   const warCount = rels.filter((r) => r.treaty === 'war').length;

@@ -1,6 +1,7 @@
 // V41 战争评估引擎：统一玩家预演、AI 宣战和战争 UI 的基础判断。
 // 纯函数，不改 GameState；暂不改变现有战争结算和平衡。
 
+import { clamp } from '../utils/math';
 import type { DiplomaticRelation, GameState, Nation, Province } from '../types/game';
 
 export type WarAssessmentTone = 'good' | 'warn' | 'danger';
@@ -32,9 +33,6 @@ export interface WarAssessment {
   factors: WarAssessmentFactor[];
 }
 
-function clamp(v: number, min = 0, max = 100): number {
-  return Math.max(min, Math.min(max, v));
-}
 
 function n(v: number): number {
   return Math.round(v);
@@ -54,7 +52,9 @@ export function warDiplomacy(state: GameState, attackerId: string) {
   const allies = new Map<string, number>();
   for (const relation of state.relations) {
     if (relation.from === attackerId && !outgoing.has(relation.to)) outgoing.set(relation.to, relation);
-    if (relation.treaty === 'alliance' && relation.relation >= 50) allies.set(relation.to, (allies.get(relation.to) ?? 0) + 1);
+    if (relation.treaty !== 'alliance' || relation.relation < 50) continue;
+    const ally = state.nations[relation.from];
+    if (ally && !ally.defeated) allies.set(relation.to, (allies.get(relation.to) ?? 0) + 1);
   }
   return { outgoing, allies };
 }

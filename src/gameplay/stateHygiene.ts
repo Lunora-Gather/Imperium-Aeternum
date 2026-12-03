@@ -6,6 +6,7 @@ import { legacyOceanCapital, restoreCapitalTerrain } from '../engine/worldgen';
 import { setProvincePopulation } from '../engine/provincePopulation';
 import { buildTendency } from '../engine/init';
 import { cloneGameState } from '../engine/stateClone';
+import { validGrainContract } from '../engine/economy';
 import { syncWarFlags } from '../engine/turnIntel';
 import { EVENT_BY_ID } from '../data/events';
 import { isValidProvinceOwner } from './stateOwnership';
@@ -142,6 +143,7 @@ export function sanitizeTurnSnapshot(next: GameState, resourcePrecision: 'round'
   }
 
   for (const n of Object.values(next.nations)) {
+    if (n.grainContract && !validGrainContract(n.grainContract)) delete n.grainContract;
     if (n.civilWar?.active) {
       const rebels = n.civilWar.rebels.filter((id) => next.nations[id]?.rebelOf === n.id);
       n.civilWar = { active: rebels.length > 0, rebels };
@@ -188,7 +190,7 @@ export function sanitizeTurnSnapshot(next: GameState, resourcePrecision: 'round'
   for (const n of Object.values(next.nations)) {
     const owned = provincesByOwner.get(n.id) ?? [];
     const designated = next.provinces[n.capital];
-    const fallback = designated?.ownerId === n.id ? designated : owned.find(p => p.isCapital) ?? owned[0];
+    const fallback = designated?.ownerId === n.id ? designated : owned.find(p => p.isCapital && p.terrain !== 'ocean') ?? owned.find(p => p.terrain !== 'ocean');
     if (fallback) n.capital = fallback.id;
     for (const province of owned) province.isCapital = province === fallback;
     n.army = n.army

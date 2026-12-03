@@ -1,5 +1,5 @@
 import { useDialogFocus } from '../components/useDialogFocus';
-import { warDeclarationBlocker } from '../engine/military';
+import { recruitedHeadcount, warDeclarationBlocker } from '../engine/military';
 import { registerGovernanceTranslations } from '../i18n/catalogs/governance';
 import { localizeReactTree } from '../i18n/reactTree';
 registerGovernanceTranslations();
@@ -92,7 +92,7 @@ function MoveArmyModal({ army, onClose }: { army: Army; onClose: () => void }) {
                   <div><strong style={{ fontSize: 12 }}>{p.name}</strong><span className="dim" style={{ fontSize: 10, marginLeft: 6 }}>{isHub ? '首都枢纽' : '相邻'}</span></div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <Tag text={`${cost}金`} tone={enough ? 'info' : 'danger'} />
-                    <Btn label="调动" variant={enough ? 'primary' : 'ghost'} disabled={!enough} onClick={() => { if (moveArmy(army.id, p.id)) onClose(); }} />
+                    <Btn label="调动" variant={enough ? 'primary' : 'ghost'} disabled={!enough || player.resources.adminPt < 1} onClick={() => { if (moveArmy(army.id, p.id)) onClose(); }} />
                   </div>
                 </div>
               );
@@ -247,7 +247,7 @@ export default function MilitaryScreen() {
       })}</div>
     </Panel>
 
-    <Panel title="征兵"><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 8 }}>{provs.map((p) => <div key={p.id} className="ia-card" style={{ padding: 8 }}><div style={{ fontSize: 12, marginBottom: 4 }}>{p.name} <span className="dim">{`(${p.population}人)`}</span></div><div style={{ display: 'flex', gap: 4 }}><Btn label="+50" variant="ghost" onClick={() => recruit(p.id, 50)} /><Btn label="+100" variant="ghost" onClick={() => recruit(p.id, 100)} /></div></div>)}</div></Panel>
+    <Panel title="征兵"><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 8 }}>{provs.map((p) => <div key={p.id} className="ia-card" style={{ padding: 8 }}><div style={{ fontSize: 12, marginBottom: 4 }}>{p.name} <span className="dim">{`(${p.population}人)`}</span></div><div style={{ display: 'flex', gap: 4 }}><Btn label={`+${recruitedHeadcount(player, 50)}`} variant="ghost" onClick={() => recruit(p.id, 50)} /><Btn label={`+${recruitedHeadcount(player, 100)}`} variant="ghost" onClick={() => recruit(p.id, 100)} /></div></div>)}</div></Panel>
   </div>);
 }
 

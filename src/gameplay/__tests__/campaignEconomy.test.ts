@@ -29,6 +29,33 @@ function annual(state: GameState) {
 }
 
 describe('campaign decisions and realized returns', () => {
+  it('refuses stale diplomatic offers and invalid irrigation quotes but allows declining', () => {
+    const state = createInitialState();
+    const id = state.playerNationId;
+    const neighbor = state.relations.find(r => r.from === id)!;
+    const event = 'evt_grain_budget';
+    state.pendingEvents = [{ nationId: id, eventId: event, partnerId: neighbor.to,
+      works: { provinceId: state.nations[id].capital, price: -10, quantity: 50 } }];
+    neighbor.treaty = 'truce';
+    neighbor.truceTurns = 5;
+    expect(resolvePendingEventChoice(state, id, event, 0).resolved).toBe(false);
+    expect(resolvePendingEventChoice(state, id, event, 1).state).toBe(state);
+    expect(resolvePendingEventChoice(state, id, event, 2).resolved).toBe(true);
+  });
+
+  it('drops exhausted and malformed grain contracts on save recovery', () => {
+    const state = createInitialState();
+    const id = state.playerNationId;
+    const partnerId = state.relations.find(r => r.from === id)!.to;
+    for (const [yearsLeft, quantity] of [[0, 30], [2, -10], [1.5, 10]]) {
+      state.nations[id].grainContract = { partnerId, yearsLeft, quantity };
+      expect(reload(state).nations[id].grainContract).toBeUndefined();
+      expect(annual(state).economicReturns?.contract?.gold).toBe(0);
+      const shared = advanceSharedWorld(prepareSharedSnapshot(state), [id]);
+      expect(shared.nations[id].grainContract).toBeUndefined();
+    }
+  });
+
   it('offers actual market towns across the generated scenarios and keeps classic routes', () => {
     const classic = createInitialState();
     expect(tradeOffers(classic, classic.nations[classic.playerNationId])).toHaveLength(8);

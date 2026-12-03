@@ -1,6 +1,7 @@
 // V45 推进前风险中枢：合并经济、外交、战争与待决事件，给出是否应该进入下一回合。
 // 纯函数，不改 GameState；供 Dashboard 首屏和后续确认弹窗复用。
 
+import { clamp } from '../utils/math';
 import type { GameState } from '../types/game';
 import { buildEconomyAdvisorPlan, type EconomyAdvisorTone } from './economyAdvisor';
 import { buildDiplomacyAdvisorPlan, type DiplomacyAdvisorTone } from './diplomacyAdvisor';
@@ -30,9 +31,6 @@ export interface TurnRiskCenterPlan {
   opportunities: TurnRiskItem[];
 }
 
-function clamp(v: number, min = 0, max = 100): number {
-  return Math.max(min, Math.min(max, v));
-}
 
 function n(v: number): number {
   return Math.round(v);

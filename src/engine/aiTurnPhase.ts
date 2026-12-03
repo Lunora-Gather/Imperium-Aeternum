@@ -27,27 +27,13 @@ function groupByNation<T>(items: T[], nationId: (item: T) => string): Map<string
   return groups;
 }
 
-export interface AITurnPhaseOptions {
-  humanNationIds?: ReadonlySet<string>;
-  eventAvailability?: EventAvailabilityIndex;
-}
-
-export function runAITurnPhase(state: GameState, playerId: string, rng: () => number, options: AITurnPhaseOptions = {}): void {
-  const humanNationIds = options.humanNationIds ?? new Set<string>();
-  processAITurn(state, humanNationIds);
-  const eventAvailability = options.eventAvailability ?? createEventAvailabilityIndex(state);
-
-  // Peace agreements can transfer provinces during AI orders. Group the resulting
-  // map only after those orders, preserving the generator's province order.
+/** Settle AI provinces on the same opening borders as the rulers, before any cessions. */
+export function settleAIDomesticAffairs(state: GameState, rulers: ReadonlySet<string>): void {
   const provincesByOwner = groupByNation(Object.values(state.provinces), p => p.ownerId);
   const relationsBySource = groupByNation(state.relations, r => r.from);
-
-  for (const nation of Object.values(state.nations)) {
-    if (nation.id === playerId || nation.isPlayer || nation.defeated) continue;
-    if (humanNationIds.has(nation.id)) { refreshActiveCharacters(nation); continue; }
-    const provinces = provincesByOwner.get(nation.id) ?? [];
-    if (provinces.length === 0) continue;
-
+  for (const [id, provinces] of provincesByOwner) {
+    const nation = state.nations[id];
+    if (!nation || nation.defeated || rulers.has(id)) continue;
     const economy = settleEconomy(nation, state, provinces, relationsBySource.get(nation.id) ?? []);
     for (const province of provinces) if (province.priorAgriBase !== undefined) delete province.priorAgriBase;
     settlePopulation(nation, provinces, economy.grain.shortageExpected, true, nation.atWar, false);
@@ -55,6 +41,29 @@ export function runAITurnPhase(state: GameState, playerId: string, rng: () => nu
     lawPerTurnEffects(nation, provinces);
     settleTechnology(nation, state);
     settleCultureReligion(nation, state, provinces);
+  }
+}
+
+export interface AITurnPhaseOptions {
+  humanNationIds?: ReadonlySet<string>;
+  eventAvailability?: EventAvailabilityIndex;
+  openingNations?: GameState['nations'];
+}
+
+export function runAITurnPhase(state: GameState, playerId: string, rng: () => number, options: AITurnPhaseOptions = {}): void {
+  const humanNationIds = options.humanNationIds ?? new Set<string>();
+  processAITurn(state, humanNationIds, options.openingNations);
+  const eventAvailability = options.eventAvailability ?? createEventAvailabilityIndex(state);
+
+  // AI peace agreements may change which provinces are eligible for events.
+  const provincesByOwner = groupByNation(Object.values(state.provinces), p => p.ownerId);
+
+  for (const nation of Object.values(state.nations)) {
+    if (nation.id === playerId || nation.isPlayer || nation.defeated) continue;
+    if (humanNationIds.has(nation.id)) { refreshActiveCharacters(nation); continue; }
+    const provinces = provincesByOwner.get(nation.id);
+    if (!provinces?.length) continue;
+
     nation.resources.influence = Math.min(nation.resources.influence + 3, 100);
 
     for (const eventId of rollEvents(nation, state, rng, 1, eventAvailability, provinces)) {

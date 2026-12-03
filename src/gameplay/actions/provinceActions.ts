@@ -97,8 +97,8 @@ export function developProvinceAction(state: GameState, provinceId: string, kind
       const blocker = reclamationBlocker(player, province);
       if (blocker) return failure(blocker);
     }
-    const capitalArmy = player.army.find((army) => army.location === player.capital);
-    if (kind === 'garrison_deploy' && (!capitalArmy || capitalArmy.size < 50)) return failure('首都军队不足');
+    const capitalArmies = kind === 'garrison_deploy' ? player.army.filter(a => a.location === player.capital) : [];
+    if (kind === 'garrison_deploy' && capitalArmies.reduce((sum, a) => sum + a.size, 0) < 50) return failure('首都军队不足');
     if (kind === 'garrison_recall' && province.garrison < 50) return failure('驻军不足');
     const apFailure = spendAdmin(player, 1);
     if (apFailure) return apFailure;
@@ -107,8 +107,15 @@ export function developProvinceAction(state: GameState, provinceId: string, kind
       player.resources.gold -= 60;
       province.priorAgriBase ??= province.agriBase;
       province.agriBase = Math.min(12, province.agriBase + 2);
-    } else if (kind === 'garrison_deploy' && capitalArmy) {
-      capitalArmy.size -= 50;
+    } else if (kind === 'garrison_deploy') {
+      let remaining = 50;
+      for (const army of capitalArmies) {
+        const sent = Math.min(army.size, remaining);
+        army.size -= sent;
+        remaining -= sent;
+        if (!remaining) break;
+      }
+      player.army = player.army.filter(army => army.size > 0);
       province.garrison += 50;
     } else if (kind === 'garrison_recall') {
       province.garrison -= 50;

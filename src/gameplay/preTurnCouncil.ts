@@ -1,6 +1,7 @@
 // V28 回合前作战会议：把路线图、预演、体检和行动中心汇总成最终推进决策。
 // 纯函数，不改 GameState；Dashboard 负责展示。
 
+import { clamp } from '../utils/math';
 import type { GameState } from '../types/game';
 import type { NavigationTab } from './navigationTabs';
 import { buildCommandCenterActions, type CommandCenterAction } from './commandCenterActions';
@@ -40,7 +41,6 @@ export interface PreTurnCouncilContext {
   commandActions?: CommandCenterAction[];
 }
 
-function clamp(v: number, min = 0, max = 100): number { return Math.max(min, Math.min(max, v)); }
 function toneRank(tone: TurnPreviewTone): number { return tone === 'danger' ? 3 : tone === 'warn' ? 2 : tone === 'gold' ? 1 : tone === 'good' ? 0 : 1; }
 function priorityFromTone(tone: TurnPreviewTone, index: number): CouncilPriority { return tone === 'danger' ? 'must' : tone === 'warn' || index === 0 ? 'should' : 'could'; }
 function decisionTone(decision: CouncilDecision): TurnPreviewTone { return decision === 'hold' ? 'danger' : decision === 'save-first' || decision === 'advance-carefully' ? 'warn' : 'good'; }

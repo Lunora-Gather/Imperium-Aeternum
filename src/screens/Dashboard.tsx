@@ -4,7 +4,7 @@ import { operatingNet } from '../gameplay/reportFinances';
 import { useMemo } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { useSharedWorldSessionStore } from '../store/sharedWorldSessionStore';
-import { provincesOf } from '../engine/init';
+import { provincesOf, relationsWithLivingPartners } from '../engine/init';
 import { Panel, Btn, Tag, sideRule } from '../components/ui';
 import CampaignExitControl from '../components/CampaignExitControl';
 import DashboardStrategicHq from '../components/DashboardStrategicHq';
@@ -165,7 +165,7 @@ export default function Dashboard() {
 
   const treasuryChange = state.lastReport?.goldDelta;
   const unrest = provs.filter((p) => p.rebellionRisk > 70 || p.unrest > 50);
-  const relations = state.relations.filter((r) => r.from === pid);
+  const relations = relationsWithLivingPartners(state, pid);
   const allies = relations.filter((r) => r.relation >= 70).length;
   const goldTrend = hist.map((r: TurnReport) => operatingNet(r));
   const foodTrend = hist.map((r: TurnReport) => r.foodDelta);

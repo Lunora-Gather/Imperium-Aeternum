@@ -195,6 +195,10 @@ export function relationPair(
   return left && right ? [left, right] : null;
 }
 
+export function relationsWithLivingPartners(state: GameState, nationId: string, relations = state.relations): DiplomaticRelation[] {
+  return relations.filter(r => r.from === nationId && state.nations[r.to] && !state.nations[r.to].defeated);
+}
+
 export function findRelation(relations: DiplomaticRelation[], from: string, to: string): DiplomaticRelation | undefined {
   return relations.find((r) => r.from === from && r.to === to);
 }

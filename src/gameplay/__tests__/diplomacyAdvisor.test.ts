@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../../engine/init';
 import { buildDiplomacyAdvisorPlan } from '../diplomacyAdvisor';
+import { formTradeAction } from '../actions/diplomacyActions';
 
 describe('diplomacy advisor', () => {
   it('builds a diplomatic posture with metrics and candidates', () => {
@@ -46,5 +47,25 @@ describe('diplomacy advisor', () => {
 
     expect(plan.tone).toBe('danger');
     expect(plan.summary).toContain('无法读取');
+  });
+
+  it.each([
+    [10, 1, 0, false],
+    [30, 0, 0, false],
+    [30, 1, -1, false],
+    [30, 1, 0, true],
+  ] as const)('matches treaty eligibility at %i influence, %i action points, %i goodwill', (influence, adminPt, goodwill, allowed) => {
+    const state = createInitialState();
+    const player = state.nations[state.playerNationId];
+    const relation = state.relations.find(r => r.from === player.id)!;
+    const target = relation.to;
+    for (const r of state.relations.filter(r => (r.from === player.id && r.to === target) || (r.from === target && r.to === player.id))) {
+      Object.assign(r, { treaty: 'none', relation: 0, threat: 0 });
+    }
+    Object.assign(player.resources, { influence, adminPt });
+    relation.relation = goodwill;
+    const candidates = buildDiplomacyAdvisorPlan(state).candidates;
+    expect(candidates.some(c => c.nationId === target && c.action === 'make_trade')).toBe(allowed);
+    expect(formTradeAction(state, target).ok).toBe(allowed);
   });
 });

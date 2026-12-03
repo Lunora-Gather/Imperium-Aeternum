@@ -1,3 +1,4 @@
+import { clamp } from '../utils/math';
 import { warDeclarationBlocker } from '../engine/military';
 // V41 战争机会顾问：扫描玩家/国家相邻目标，给出最值得考虑的战争机会。
 // 纯函数，不改 GameState；可被 Dashboard、军事页和路线图复用。
@@ -26,9 +27,6 @@ export interface WarOpportunityAdvice {
   blockers: string[];
 }
 
-function clamp(v: number, min = 0, max = 100): number {
-  return Math.max(min, Math.min(max, v));
-}
 
 function n(v: number): number {
   return Math.round(v);

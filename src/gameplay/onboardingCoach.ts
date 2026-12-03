@@ -1,6 +1,7 @@
 // V46 新手引导与目标教练：把当前局势转成可执行教程任务。
 // 纯函数，不改 GameState；供 Dashboard 和后续教程浮层复用。
 
+import { clamp } from '../utils/math';
 import type { GameState } from '../types/game';
 import { buildTurnRiskCenterPlan, type TurnRiskTone } from './turnRiskCenter';
 import { buildEconomyAdvisorPlan } from './economyAdvisor';
@@ -28,9 +29,6 @@ export interface OnboardingCoachPlan {
   steps: CoachStep[];
 }
 
-function clamp(v: number, min = 0, max = 100): number {
-  return Math.max(min, Math.min(max, v));
-}
 
 function toneFor(status: CoachStepStatus): TurnRiskTone {
   if (status === 'blocked') return 'danger';
