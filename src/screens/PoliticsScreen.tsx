@@ -20,7 +20,10 @@ function toneByValue(value: number, lowBad = true): 'danger' | 'warn' | 'good' |
 }
 
 export default function PoliticsScreen() {
-  const { enactPolicy, enactLaw, suppressRebellion, negotiateRebellion } = useGameStore();
+  const enactPolicy = useGameStore(s => s.enactPolicy);
+  const enactLaw = useGameStore(s => s.enactLaw);
+  const suppressRebellion = useGameStore(s => s.suppressRebellion);
+  const negotiateRebellion = useGameStore(s => s.negotiateRebellion);
   const player = useGameStore((s) => s.state.nations[s.state.playerNationId]);
   const govDef = GOVERNMENTS[player.government.type];
   const [tab, setTab] = useState<'policy' | 'law'>('policy');

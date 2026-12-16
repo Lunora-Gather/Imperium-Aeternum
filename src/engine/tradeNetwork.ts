@@ -1,5 +1,11 @@
+import { tradeRelationFloor, treatyObjection } from './foreignPolicy';
+import { getRelationObj } from './init';
 import { TRADE_ROUTES, TRADE_ROUTE_BY_ID, type TradeRouteDef } from '../data/trade-routes';
-import type { GameState, Nation, Province } from '../types/game';
+import type { DiplomaticRelation, GameState, Nation, Province } from '../types/game';
+
+export function permitsTrade(treaty: DiplomaticRelation['treaty']) {
+  return treaty === 'trade' || treaty === 'alliance';
+}
 
 type Contract = Omit<TradeRouteDef, 'endpoints'>;
 
@@ -44,14 +50,20 @@ export function tradeOffers(state: GameState, nation: Nation): TradeRouteDef[] {
   const distance = (p: Province) => (p.x - home.x) ** 2 + (p.y - home.y) ** 2;
   const contacts = new Map(state.relations.filter(r => r.from === nation.id).map(r => [r.to, r]));
   const marketsAbroad = [...markets.values()].filter(p => contacts.has(p.ownerId) && state.nations[p.ownerId] && !state.nations[p.ownerId].defeated);
-  const accessible = (p: Province) => {
+  // The short list must not hide an existing partner behind nearer, unsigned
+  // markets. Score each contact once, including the other court's position.
+  const rank = new Map(marketsAbroad.map(p => {
     const r = contacts.get(p.ownerId)!;
-    return Number(r.treaty === 'trade' || r.treaty === 'alliance' || (r.treaty === 'none' && r.relation >= 0));
-  };
-  marketsAbroad.sort((a, b) => accessible(b) - accessible(a) || distance(a) - distance(b) || a.id.localeCompare(b.id));
+    const signed = permitsTrade(r.treaty);
+    const minimum = tradeRelationFloor(state, r.from, r.to);
+    const open = r.treaty === 'none' && r.relation >= minimum
+      && (getRelationObj(r.to, r.from, state)?.relation ?? -100) >= minimum && !treatyObjection(state, r.to, r.from);
+    return [p.ownerId, signed ? 2 : open ? 1 : 0];
+  }));
+  marketsAbroad.sort((a, b) => rank.get(b.ownerId)! - rank.get(a.ownerId)! || distance(a) - distance(b) || a.id.localeCompare(b.id));
   const pactPartners = new Set(state.diplomaticAccords.filter(a => a.agenda === 'security' && a.expiresTurn >= state.turn
     && (a.partyA === nation.id || a.partyB === nation.id)).map(a => a.partyA === nation.id ? a.partyB : a.partyA));
-  return marketsAbroad.filter((port, i) => i < 3 || pactPartners.has(port.ownerId))
+  return marketsAbroad.filter((port, i) => i < 3 || rank.get(port.ownerId) === 2 || pactPartners.has(port.ownerId))
     .flatMap(port => contracts.map(contract => connect(contract, home.id, port.id)));
 }
 
@@ -64,17 +76,22 @@ export function foreignTradePartner(def: TradeRouteDef, state: GameState, nation
 export function routeAccessBlocker(def: TradeRouteDef, state: GameState, nation: Nation): string | null {
   const [start, end] = def.endpoints.map(id => state.provinces[id]);
   if (!start || !end) return '路线端点省份不存在';
-  if (!def.id.includes(':')) return start.ownerId === nation.id || end.ownerId === nation.id ? null : '两端均不归本国';
+  if (!def.id.includes(':')) {
+    if (start.ownerId !== nation.id && end.ownerId !== nation.id) return '两端均不归本国';
+    const partner = start.ownerId === nation.id ? end : start;
+    return getRelationObj(nation.id, partner.ownerId, state)?.treaty === 'war' ? '双方正在交战' : null;
+  }
   if (start.ownerId !== nation.id) return '起运地已易主';
   if (end.ownerId === nation.id) return null;
-  const relation = state.relations.find(r => r.from === nation.id && r.to === end.ownerId);
-  if (state.nations[end.ownerId]?.defeated || !relation || !['trade', 'alliance'].includes(relation.treaty)) return '需与对方签订贸易协定';
+  const relation = getRelationObj(nation.id, end.ownerId, state);
+  if (state.nations[end.ownerId]?.defeated || !relation || !permitsTrade(relation.treaty)) return '需与对方签订贸易协定';
   return null;
 }
 
 export function operatingRoutes(nation: Nation, state: GameState): TradeRouteDef[] {
-  return (nation.activeTradeRoutes ?? []).flatMap(entry => {
-    const def = tradeRouteById(entry.routeId);
+  if (!nation.activeTradeRoutes?.length) return [];
+  return [...new Set(nation.activeTradeRoutes.map(entry => entry?.routeId))].flatMap(id => {
+    const def = tradeRouteById(id);
     return def && !nation.embargoedRoutes?.includes(def.id) && !routeAccessBlocker(def, state, nation) ? [def] : [];
   });
 }

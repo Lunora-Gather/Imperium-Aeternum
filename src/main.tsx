@@ -7,7 +7,7 @@ import { isRecoverableLazyImportError } from './utils/lazyRecovery';
 import './styles/base.css';
 import './styles/layout.css';
 import './styles/restraint.css';
-import './styles/quiet.css';
+import './styles/shell.css';
 import './styles/dashboard.css';
 import './styles/palette.css';
 import { BUILD_MARK } from './buildInfo';

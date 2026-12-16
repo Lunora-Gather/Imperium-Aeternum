@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../../engine/init';
-import { decideAiWar } from '../aiWarDecision';
+import { decideAiWar } from '../../engine/aiWarDecision';
 
 function firstAiWithNeighbor() {
   const state = createInitialState();

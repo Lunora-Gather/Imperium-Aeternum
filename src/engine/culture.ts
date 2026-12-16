@@ -5,25 +5,23 @@ import type { Nation, GameState, Province } from '../types/game';
 import { assimilationDelta, loyaltyDelta, computeRebellion } from './formulas';
 import { clamp } from '../utils/math';
 import { provincesOf } from './init';
+import { annualLawModifiers } from './politics';
 
-export interface CultureReligionResult {
-  rebellionTriggered: string[];  // 触发叛乱的省份 id
-}
-
-export interface CultureReligionPartial extends CultureReligionResult {
-  provFinal: Record<string, Pick<Province, 'assimilation' | 'loyalty' | 'rebellionRisk'>>;
+export interface CultureReligionPartial {
+  provFinal: Record<string, Pick<Province, 'unrest' | 'assimilation' | 'loyalty' | 'rebellionRisk'>>;
 }
 
 function settleCulture(
   nation: Nation, state: GameState, provs: Province[], provFinal?: CultureReligionPartial['provFinal'],
-): string[] {
-  const triggered: string[] = [];
+): void {
+  const { unrestReduction, rebellionReduction } = annualLawModifiers(nation);
   const culturePolicy: 'assimilate' | 'respect' = 'assimilate';
   const religionPolicy: 'tolerant' | 'state' | 'persecute' = 'tolerant';
   const capital = state.provinces[nation.capital];
   const cultureTechBonus = nation.tech.culture * 0.5 + (nation.policyMods?.assimilationMod ?? 0);
 
   for (const p of provs) {
+    const unrest = clamp(p.unrest - unrestReduction, 0, 100);
     const cultureDiff = !!capital && p.culture !== capital.culture;
     const religionDiff = !!capital && p.religion !== capital.religion;
     const farFromCapital = !capital || (p.id !== capital.id && !capital.adjacent.includes(p.id)
@@ -35,32 +33,32 @@ function settleCulture(
     const finalAssim = clamp(p.assimilation + dAssim, 0, 100);
     // loyalty 用 finalAssim（等价原函数 mutate 后值）
     const dLoy = loyaltyDelta(
-      nation.government.stability, finalAssim, p.garrison > 0, p.unrest,
+      nation.government.stability, finalAssim, p.garrison > 0, unrest,
       nation.activeCharacterBonuses.includes('welfare'),
     );
     const finalLoy = clamp(p.loyalty + dLoy, 0, 100);
     const finalReb = clamp(computeRebellion({
-      unrest: p.unrest, cultureDiff, religionDiff, religionPolicy,
+      unrest, cultureDiff, religionDiff, religionPolicy,
       garrison: p.garrison, stability: nation.government.stability,
-    }), 0, 100);
-    if (provFinal) provFinal[p.id] = { assimilation: finalAssim, loyalty: finalLoy, rebellionRisk: finalReb };
+    }) - rebellionReduction, 0, 100);
+    if (provFinal) provFinal[p.id] = { unrest, assimilation: finalAssim, loyalty: finalLoy, rebellionRisk: finalReb };
     else {
+      p.unrest = unrest;
       p.assimilation = finalAssim;
       p.loyalty = finalLoy;
       p.rebellionRisk = finalReb;
     }
-    if (finalReb >= 100 && p.garrison === 0) triggered.push(p.id);
   }
-  return triggered;
 }
 
-export function settleCultureReligion(nation: Nation, state: GameState, provs = provincesOf(nation.id, state.provinces)): CultureReligionResult {
-  return { rebellionTriggered: settleCulture(nation, state, provs) };
+export function settleCultureReligion(nation: Nation, state: GameState, provs = provincesOf(nation.id, state.provinces)): void {
+  settleCulture(nation, state, provs);
 }
 
 export function settleCultureReligionPure(nation: Nation, state: GameState, provs = provincesOf(nation.id, state.provinces)): CultureReligionPartial {
   const provFinal: CultureReligionPartial['provFinal'] = {};
-  return { rebellionTriggered: settleCulture(nation, state, provs, provFinal), provFinal };
+  settleCulture(nation, state, provs, provFinal);
+  return { provFinal };
 }
 
 export { assimilationDelta, loyaltyDelta };

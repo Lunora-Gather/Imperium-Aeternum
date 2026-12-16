@@ -1,9 +1,36 @@
+import { deepStrictEqual } from 'node:assert';
+import { EVENTS, applyEffect, recordEvent } from '../../engine/events';
+import { decisionBlocker, settleCampaignDecision } from '../campaignDecisions';
 import { describe, expect, it } from 'vitest';
 import { createInitialState, getRelationObj } from '../../engine/init';
 import { setTaxRateAction } from '../actions/domesticActions';
 import { resolvePendingEventChoice } from '../pendingEventResolution';
 
 describe('pending event resolution', () => {
+  it('matches full snapshot settlement for every authored option on the classic map', () => {
+    const base = createInitialState();
+    const pid = base.playerNationId;
+    for (const event of EVENTS) {
+      for (const [index, option] of event.options.entries()) {
+        const pending = { eventId: event.id, nationId: pid };
+        const state = { ...base, pendingEvents: [pending] };
+        const expected = structuredClone(state);
+        const result = resolvePendingEventChoice(state, pid, event.id, index);
+        if (decisionBlocker(expected, pending, index)) {
+          expect(result.resolved).toBe(false);
+          expect(result.state).toBe(state);
+          continue;
+        }
+        expected._relMap = undefined;
+        applyEffect(expected.nations[pid], option.effects, expected);
+        settleCampaignDecision(expected, pending, index);
+        recordEvent(expected, pid, event.id, index);
+        expected.pendingEvents.shift();
+        deepStrictEqual(result.state, expected, event.id + '/' + index);
+      }
+    }
+  });
+
   it('resolves from an immutable snapshot and cannot apply the same pending event twice', () => {
     const state = createInitialState();
     const pid = state.playerNationId;
@@ -25,6 +52,25 @@ describe('pending event resolution', () => {
     expect(second.state).toBe(first.state);
     expect(second.state.nations[pid].resources.food).toBe(foodBefore - 100);
     expect(second.state.triggeredEvents.filter((entry) => entry.eventId === 'evt_famine')).toHaveLength(1);
+  });
+
+  it('updates only the first matching cooldown including legacy unscoped records', () => {
+    const state = createInitialState();
+    const pid = state.playerNationId;
+    const eventId = 'evt_famine';
+    state.turn = 10;
+    state.pendingEvents.push({ nationId: pid, eventId });
+    state.eventCooldowns = [
+      { nationId: 'n02', eventId, lastTriggeredTurn: 1 },
+      { eventId, lastTriggeredTurn: 2 },
+      { nationId: pid, eventId, lastTriggeredTurn: 3 },
+    ];
+    const next = resolvePendingEventChoice(state, pid, eventId, 0).state;
+    expect(next.eventCooldowns).toHaveLength(3);
+    expect(next.eventCooldowns[0]).toBe(state.eventCooldowns[0]);
+    expect(next.eventCooldowns[1]).toEqual({ nationId: pid, eventId, lastTriggeredTurn: 10 });
+    expect(next.eventCooldowns[2]).toBe(state.eventCooldowns[2]);
+    expect(state.eventCooldowns[1]).toEqual({ eventId, lastTriggeredTurn: 2 });
   });
 
   it('allows a gold deficit but not negative influence when buying emergency food', () => {

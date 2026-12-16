@@ -29,7 +29,9 @@ type MapEntry = { province: Province; name: string; owner: string; search: strin
 type Edge = readonly [Province, Province];
 
 export default function WorldMap() {
-  const { state, setPendingProvince, jumpToTab } = useGameStore();
+  const state = useGameStore(s => s.state);
+  const setPendingProvince = useGameStore(s => s.setPendingProvince);
+  const jumpToTab = useGameStore(s => s.jumpToTab);
   const pid = state.playerNationId;
   const player = state.nations[pid];
   const { locale } = useI18n();

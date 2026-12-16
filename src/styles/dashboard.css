@@ -5,16 +5,6 @@
   gap: 12px;
 }
 
-.ia-dash-command {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-end;
-  padding: 10px 2px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-
-.ia-dash-command small,
 .ia-dash-section small {
   display: block;
   color: var(--text-dim);
@@ -23,9 +13,6 @@
   text-transform: uppercase;
   margin-bottom: 3px;
 }
-
-.ia-dash-command h2 { margin: 0; font-size: 24px; color: var(--text); letter-spacing: .04em; }
-.ia-dash-command p { margin: 5px 0 0; color: var(--text-mute); font-size: 12px; }
 .ia-dash-command-actions { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
 .ia-shared-turn-status { flex-basis: 100%; margin: 0; color: var(--text-mute); font-size: 12px; text-align: end; }
 
@@ -44,26 +31,8 @@
   overflow: hidden;
 }
 
-.ia-dash-hero::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--theme-mark);
-  opacity: var(--side-rule-strength);
-}
-
 .ia-dash-hero-main {
   min-width: 0;
-}
-
-.ia-dash-hero small {
-  display: block;
-  color: var(--text-dim);
-  font-size: 9px;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  margin-bottom: 4px;
 }
 
 .ia-dash-hero h2 {
@@ -73,6 +42,7 @@
 }
 
 .ia-dash-hero p {
+  text-wrap: pretty;
   max-width: 760px;
   margin: 5px 0 0;
   color: var(--text-mute);
@@ -105,18 +75,17 @@
     color-mix(in srgb, var(--bg-panel) 82%, transparent);
 }
 
-.ia-dash-priority-grid .ia-action-list {
-  grid-template-columns: 1fr;
-  gap: 6px;
+@media (min-width: 641px) {
+  .ia-dash-priority-grid .ia-action-list {
+    grid-template-columns: repeat(auto-fit, minmax(32%, 1fr));
+  }
 }
 
 .ia-dash-priority-grid .ia-action-list button {
-  min-height: 46px;
-  padding: 7px 9px;
-}
-
-.ia-dash-priority-grid .ia-action-list b {
-  margin-bottom: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
 }
 
 .ia-dash-priority-grid .ia-card {
@@ -124,7 +93,9 @@
 }
 
 .ia-dash-priority-grid .ia-goal-line {
-  padding-top: 3px;
+  margin-bottom: 10px;
+  padding: 0;
+  border: 0;
 }
 
 .ia-dash-priority-grid .ia-dash-note {
@@ -143,7 +114,6 @@
 .ia-dash-col, .ia-dash-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .ia-dash-col { position: sticky; top: 182px; max-height: calc(100vh - 194px); overflow: auto; padding-right: 2px; }
 .ia-dash-main { gap: 10px; }
-.ia-dash-brief-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
 
 .ia-dash-section {
   border: 1px solid color-mix(in srgb, var(--border) 66%, transparent);
@@ -151,6 +121,7 @@
   background: color-mix(in srgb, var(--bg-panel) 78%, transparent);
   padding: 10px;
 }
+.ia-dash-col .ia-dash-section header { flex-wrap: wrap; }
 .ia-dash-section header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
 .ia-dash-section h3 { margin: 0; color: var(--text); font-size: 14px; font-weight: 650; letter-spacing: .03em; }
 .ia-dash-muted, .ia-dash-note { margin: 0; color: var(--text-mute); font-size: 11px; line-height: 1.55; }
@@ -167,7 +138,7 @@
 
 .ia-dash-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ia-dash-metric { min-height: 58px; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--border) 54%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--bg-inset) 40%, transparent); }
-.ia-dash-metric span { display: block; color: var(--text-dim); font-size: 10px; margin-bottom: 5px; }
+.ia-dash-metric span { display: block; color: var(--text-dim); font-size: 11px; margin-bottom: 4px; }
 .ia-dash-metric strong { display: block; color: var(--text); font-size: 20px; line-height: 1.1; font-family: var(--font-mono); }
 .ia-dash-metric em { display: block; margin-top: 3px; color: var(--text-dim); font-size: 9px; font-style: normal; }
 .ia-dash-metric.tone-gold strong { color: var(--gold); }
@@ -252,15 +223,17 @@
   .ia-dash-col { position: static; max-height: none; overflow: visible; padding-right: 0; }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .ia-dash-hero { grid-template-columns: 1fr; padding: 12px; }
-  .ia-dash-command { flex-direction: column; align-items: stretch; }
   .ia-dash-command-actions { justify-content: flex-start; }
   .ia-shared-turn-status { text-align: start; }
-  .ia-dash-overview-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ia-dash-grid { grid-template-columns: 1fr; }
-  .ia-dash-brief-grid, .ia-command-stack-items, .ia-action-list, .ia-dash-meter-grid, .ia-dash-trends { grid-template-columns: 1fr; }
+  .ia-command-stack-items, .ia-action-list, .ia-dash-meter-grid, .ia-dash-trends { grid-template-columns: 1fr; }
 }
+@media (max-width: 640px) {
+  .ia-dash-overview-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 .ia-purpose {
   padding: 14px;
   border: 1px solid var(--border-gold);
@@ -332,3 +305,25 @@
   .ia-purpose-grid { grid-template-columns: 1fr; }
   .ia-purpose-stages { grid-template-columns: 1fr; }
 }
+
+/* Public pledge, shown only while the petition is active. */
+.ia-pledge, .ia-pledge-years {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.ia-pledge {
+  grid-column: 1 / -1;
+  padding: 9px 0 2px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-mute);
+}
+.ia-pledge strong { color: var(--text); }
+.ia-pledge-years span { white-space: nowrap; }
+.ia-pledge .is-kept { color: var(--good); }
+.ia-pledge .is-missed { color: var(--warn); }
+.ia-pledge-hint { flex: 1 1 210px; }
+.ia-event-body .ia-pledge { margin-bottom: 12px; }

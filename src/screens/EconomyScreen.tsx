@@ -1,3 +1,5 @@
+import { permitsTrade } from '../engine/tradeNetwork';
+import { PledgeProgress } from '../components/PledgeProgress';
 import { ignoreGameShortcut } from '../gameplay/navigationTabs';
 import { registerGovernanceTranslations } from '../i18n/catalogs/governance';
 import { localizeReactTree } from '../i18n/reactTree';
@@ -13,8 +15,11 @@ import { provincesOf, relationsWithLivingPartners } from '../engine/init';
 import { Panel, Stat, Btn, Tag, Divider, sideRule } from '../components/ui';
 
 export default function EconomyScreen() {
-  const { state, setTaxRate, jumpToTab, setPendingProvince } = useGameStore();
-  const player = useGameStore((s) => s.state.nations[s.state.playerNationId]);
+  const state = useGameStore(s => s.state);
+  const setTaxRate = useGameStore(s => s.setTaxRate);
+  const jumpToTab = useGameStore(s => s.jumpToTab);
+  const setPendingProvince = useGameStore(s => s.setPendingProvince);
+  const player = state.nations[state.playerNationId];
   const report = state.lastReport;
   // Step in percentage points so repeated clicks reach the exact endpoints.
   const taxPercent = Number((player.taxRate * 100).toFixed(10));
@@ -27,7 +32,7 @@ export default function EconomyScreen() {
   const expense = report ? report.expense.military + report.expense.corruption : 0;
   const netIncome = report ? income - expense : 0;
 
-  const riskyTrade = relationsWithLivingPartners(state, player.id).filter((r) => r.treaty === 'trade' && r.relation < 0);
+  const riskyTrade = relationsWithLivingPartners(state, player.id).filter((r) => permitsTrade(r.treaty) && r.relation < 0);
   const provs = provincesOf(player.id, state.provinces);
   const { grain, net: projectedNet, tax: curTaxEst } = economyOutlook(state, player, provs);
   const lowerTaxEst = Math.round(taxIncomeAtRate(player, provs, Math.max(0, player.taxRate - 0.05)));
@@ -98,6 +103,7 @@ export default function EconomyScreen() {
         }} />}
 
         <Divider label="税率调整" />
+        {state.publicPledge?.kind === 'tax' && <PledgeProgress state={state} setTaxRate={setTaxRate} />}
         <div style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>当前税率</span>
           <strong style={{ fontSize: 22, color: 'var(--warn)' }}>{roundedTaxPercent}%</strong>
@@ -147,6 +153,7 @@ export default function EconomyScreen() {
         )}
 
         <Divider label="贸易路线" />
+        {state.publicPledge?.kind === 'trade' && <PledgeProgress state={state} />}
         {riskyTrade.length > 0 && <div className="ia-card" style={{ marginBottom: 10, padding: 8, background: 'rgba(201,120,40,0.08)', border: '1px solid var(--warn)' }}><span style={{ fontSize: 11, color: 'var(--warn)' }}>⚠ 贸易依赖风险：</span>{riskyTrade.map((r) => { const dep = Math.round(r.tradeDep ?? 0); const cut = Math.round((1 - Math.max(0.5, 1 - dep / 200)) * 100); const target = state.nations[r.to]; return <Tag key={r.to} text={`${target?.name ?? r.to}·依赖${dep}%·收入-${cut}%`} tone="warn" />; })}</div>}
         <TradeRoutesPanel />
       </Panel>

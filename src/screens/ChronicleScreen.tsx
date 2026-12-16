@@ -25,9 +25,9 @@ const KIND_META: Record<ChronicleKind, { label: string; icon: string; color: str
 const KIND_ORDER: ChronicleKind[] = ['founding', 'reign', 'expansion', 'population', 'trade', 'tech', 'reform', 'victory', 'milestone_war', 'milestone_diplomacy', 'crisis', 'milestone_rebellion'];
 
 export default function ChronicleScreen() {
-  const { state } = useGameStore();
-  const pid = useGameStore((s) => s.state.playerNationId);
-  const player = useGameStore((s) => s.state.nations[pid]);
+  const state = useGameStore(s => s.state);
+  const pid = state.playerNationId;
+  const player = state.nations[pid];
   const [view, setView] = useState<'timeline' | 'category'>('timeline');
   const chronicle = [...state.chronicle].sort((a, b) => a.turn - b.turn);
   const grouped: Record<string, ChronicleEntry[]> = {};

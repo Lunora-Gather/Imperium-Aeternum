@@ -22,7 +22,8 @@ function borderForAction(a: TurnReportAction): string { return a.tone === 'dange
 function toneBorder(t: string): string { return t === 'danger' ? 'var(--war)' : t === 'warn' ? 'var(--warn)' : t === 'gold' ? 'var(--gold)' : t === 'good' ? 'var(--good)' : 'var(--border)'; }
 
 export default function TurnReportScreen({ onContinue, readOnly = false }: { onContinue?: () => void; readOnly?: boolean }) {
-  const { state, jumpToTab } = useGameStore();
+  const state = useGameStore(s => s.state);
+  const jumpToTab = useGameStore(s => s.jumpToTab);
   const { t } = useI18n();
   const sharedSession = useSharedWorldSessionStore((current) => current.session);
   const r = state.lastReport;
@@ -87,7 +88,7 @@ export default function TurnReportScreen({ onContinue, readOnly = false }: { onC
       {r.factionDelta.length > 0 && <><Divider label="派系动向" /><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>{r.factionDelta.map((f, i) => { const tone = f.delta > 0 ? 'good' : 'danger'; const label = FACTION_LABEL[f.id] ?? f.id; return <Tag key={i} text={`${label} ${f.delta >= 0 ? '+' : ''}${f.delta}`} tone={tone} />; })}</div></>}
       {r.worldEvents.length > 0 && <><Divider label="天下大势" /><div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 12, padding: 10, background: 'rgba(42,90,140,0.06)', border: '1px solid var(--border)', borderRadius: 6 }}>{r.worldEvents.map((w, i) => <div key={i} style={{ fontSize: 13, padding: '2px 0' }}>{w}</div>)}</div></>}
       {r.provinceChanges.length > 0 && <><Divider label="疆域变动" /><div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 12 }}>{r.provinceChanges.map((pc, i) => { const gained = pc.to === state.playerNationId; return <div key={i} style={{ fontSize: 13, color: gained ? 'var(--good)' : 'var(--war)' }}>{gained ? '获得' : '失去'} {pc.name}</div>; })}</div></>}
-      {r.warnings.length > 0 && <><Divider label="警告" /><div className="ia-pulse" style={{ background: 'rgba(245,166,35,0.08)', border: '1px solid var(--warn)', borderRadius: 6, padding: 10 }}>{r.warnings.map((w, i) => <div key={i} className="warn" style={{ fontSize: 13, padding: '2px 0' }}>⚠ {w}</div>)}</div></>}
+      {r.warnings.length > 0 && <><Divider label="警告" /><div className="ia-pulse" style={{ background: 'rgba(245,166,35,0.08)', border: '1px solid var(--warn)', borderRadius: 6, padding: 10 }}>{r.warnings.map((w, i) => <div key={i} className="warn" style={{ fontSize: 13, padding: '2px 0' }}>{w}</div>)}</div></>}
     </Panel>
   </div>);
 }

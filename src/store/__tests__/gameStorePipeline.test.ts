@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createInitialState } from '../../engine/init';
 import { invariantErrors } from '../../gameplay/stateInvariants';
-import { SCENARIOS } from '../scenarioCatalog';
+import { SCENARIOS } from '../../data/scenarios';
 import { useGameStore } from '../gameStore';
 
 describe('GameStore explicit pipeline integration', () => {

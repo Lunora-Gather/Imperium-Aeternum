@@ -12,6 +12,8 @@ describe('annual report and event English copy', () => {
     expect(en('复盘：先处理待决事件')).toBe('Review: Resolve pending events first');
     expect(en('国库净增 451 金')).toBe('Treasury gained 451 gold');
     expect(en('粮食增收 1851')).toBe('Food increased by 1851');
+    expect(en('⚠ 1 省叛乱')).toBe('⚠ Provinces in revolt: 1');
+    expect(en('⚠ 2 省叛乱风险高')).toBe('⚠ Provinces at high risk of revolt: 2');
     expect(en('+451/年')).toBe('+451/year');
   });
 

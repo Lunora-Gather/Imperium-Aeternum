@@ -6,25 +6,23 @@ import type { GameState, Nation, TurnReport, Province } from '../types/game';
 import { clamp } from '../utils/math';
 import { mulberry32 } from '../utils/random';
 import { provincesOf } from './init';
-import { applyEconomyResult, operatingAccounts, settleEconomyPure } from './economy';
-import { settlePopulation } from './population';
-import { applyLawPerTurnEffectFinals, lawPerTurnEffectsPure, overExtensionPenalty, settlePoliticsPure } from './politics';
+import { operatingAccounts, type EconomyResult } from './economy';
+import { settleDomesticAffairs } from './domesticSettlement';
 import { applySettleWarsResult, settleWarsPure, type SettleWarsPureResult } from './military';
+import { recentIncidents } from './diplomaticHistory';
 import { settleDiplomacy } from './diplomacy';
 import { settleDiplomaticAccords } from './summits';
-import { settleTechnology } from './technology';
-import { settleCultureReligionPure } from './culture';
-import { createEventAvailabilityIndex, resolvePendingEventsForAI, rollEvents, EVENT_BY_ID } from './events';
+import { createEventAvailabilityIndex, rollEvents, trimEventHistory, EVENT_BY_ID } from './events';
 import { processAITurn } from './ai';
 import { adjustTendency } from './formulas';
 import { ageRulersPure, reignLegitimacy } from './dynasty';
-import { applyPlayerFocus } from '../gameplay/strategyFocus';
+import { applyPlayerFocus } from './playerFocus';
 import { detectBattleMilestones, detectMilestones } from './chronicle';
 import { BEHAVIOR_MAP_BY_ACTION } from '../data/national-characters';
 import { cloneGameState } from './stateClone';
 import { collectPlayerProvinceChanges, collectWorldEvents, decayRebelNations } from './turnIntel';
-import { runAITurnPhase, settleAIDomesticAffairs } from './aiTurnPhase';
-import { resolveFailuresAndRebellions } from './turnConsequences';
+import { runAITurnPhase } from './aiTurnPhase';
+import { atRebellionThreshold, resolveFailuresAndRebellions } from './turnConsequences';
 // 动态找玩家国家（兼容旧存档、经典剧本和世界剧本）
 function findPlayerId(state: GameState): string {
   if (state.playerNationId && state.nations[state.playerNationId]) return state.playerNationId;
@@ -64,15 +62,18 @@ export function nationWarnings(nation: Nation): string[] {
 
 function buildReport(
   nation: Nation, provs: Province[], state: GameState, prev: GameState,
-  econ: ReturnType<typeof settleEconomyPure>,
+  econ: EconomyResult,
   pop: { totalGrowth: number },
-  cr: { rebellionTriggered: string[] },
+  secessions: number | null,
   events: string[],
   worldEvents: string[],
   warUpdates: SettleWarsPureResult['warUpdates'],
 ): TurnReport {
   const warnings = nationWarnings(nation);
-  if (cr.rebellionTriggered.length > 0) warnings.push(`⚠ ${cr.rebellionTriggered.length} 省叛乱`);
+  if (secessions === null) {
+    const risk = provs.filter(atRebellionThreshold).length;
+    if (risk) warnings.push(`⚠ ${risk} 省叛乱风险高`);
+  } else if (secessions) warnings.push(`⚠ ${secessions} 省叛乱`);
 
   // E23: 战争进展叙事——玩家参与的战争，本回合战报进展
   const warProgress: { target: string; progressDelta: number; outcome: string }[] = [];
@@ -135,7 +136,11 @@ export { processAITurn };
 // 唯一正式回合入口：先隔离输入，再按固定顺序结算各子系统。
 // Pure 子引擎返回结构化差量；尚未迁移的复杂子系统只允许修改隔离后的 next。
 
+export type EnginePhase = 'setup' | 'domestic' | 'diplomacy' | 'war' | 'dynasty' | 'events' | 'ai' | 'settlement';
+
 export interface ProcessTurnOptions {
+  /** Optional phase boundaries for simulation diagnostics. No clocks in the engine. */
+  onPhase?: (phase: EnginePhase) => void;
   /** Nations controlled by people in a shared world. They receive passive settlement but no AI orders. */
   humanNationIds?: readonly string[];
   /** Shared worlds do not end because one ruler reaches a single-player failure condition. */
@@ -144,57 +149,9 @@ export interface ProcessTurnOptions {
   deferNationalMilestones?: boolean;
 }
 
-function settleRuler(next: GameState, playerId: string) {
-  const player = next.nations[playerId];
-  const playerProvs = provincesOf(playerId, next.provinces);
-
-  // ── 玩家回合：6 子引擎 Pure 版本收集 deltas，合并到 next ──
-  const econPure = settleEconomyPure(player, next, playerProvs);
-  applyEconomyResult(player, econPure);
-  for (const p of playerProvs) if (p.priorAgriBase !== undefined) delete p.priorAgriBase;
-  const econ = econPure;  // EconomyPartial extends EconomyResult，可直接传 buildReport
-
-  const foodShortage = econ.grain.shortageExpected;
-  const pop = settlePopulation(player, playerProvs, foodShortage, true, player.atWar, false);
-
-  const polPure = settlePoliticsPure(player, next, playerProvs);
-  // 合并 politics gov finals（覆写值）
-  player.government.stability = polPure.govFinal.stability;
-  player.government.legitimacy = polPure.govFinal.legitimacy;
-  player.government.corruption = polPure.govFinal.corruption;
-  player.government.efficiency = polPure.govFinal.efficiency;
-  for (const [facId, finalSat] of Object.entries(polPure.factionSatFinal)) {
-    const f = player.factions.find((x) => x.id === facId);
-    if (f) f.satisfaction = finalSat;
-  }
-
-  applyLawPerTurnEffectFinals(playerProvs, lawPerTurnEffectsPure(player, playerProvs));
-
-  settleTechnology(player, next);
-
-  const crPure = settleCultureReligionPure(player, next, playerProvs);
-  for (const [provId, finals] of Object.entries(crPure.provFinal)) {
-    const p = next.provinces[provId];
-    if (!p) continue;
-    p.assimilation = finals.assimilation;
-    p.loyalty = finals.loyalty;
-    p.rebellionRisk = finals.rebellionRisk;
-  }
-  const cr = crPure;  // CultureReligionPartial extends CultureReligionResult
-
-  // 超管惩罚（与原版一致，直接 mutate）
-  if (playerProvs.length > 0 && player.tier !== 'S') {
-    const pen = overExtensionPenalty(player, playerProvs.length);
-    const stabPen = player.tier === 'A' ? Math.min(pen.stabilityLoss, 2) : Math.min(pen.stabilityLoss, 5);
-    const effPen = player.tier === 'A' ? Math.min(pen.taxEffLoss * 20, 5) : Math.min(pen.taxEffLoss * 20, 10);
-    if (effPen > 0) player.government.efficiency = clamp(player.government.efficiency - effPen, 0, 100);
-    if (stabPen > 0) player.government.stability = clamp(player.government.stability - stabPen, 0, 100);
-  }
-
-  return { playerProvs, econ, pop, cr, eventIds: [] as string[] };
-}
-
-export function processTurn(state: GameState, options: ProcessTurnOptions = {}): { state: GameState; report: TurnReport } {
+export function processTurn(state: GameState, options?: ProcessTurnOptions & { sharedWorld?: false }): { state: GameState; report: TurnReport };
+export function processTurn(state: GameState, options: ProcessTurnOptions): { state: GameState; report: TurnReport | null };
+export function processTurn(state: GameState, options: ProcessTurnOptions = {}) {
   const rng = mulberry32(state.seed);
   const newSeed = Math.floor(rng() * 0xffffffff) >>> 0;
 
@@ -203,22 +160,33 @@ export function processTurn(state: GameState, options: ProcessTurnOptions = {}):
   next.seed = newSeed;
   next.turn = state.turn + 1;
 
-  const normalizedPlayerId = findPlayerId(next);
-  next.playerNationId = normalizedPlayerId;
-  for (const nation of Object.values(next.nations)) nation.isPlayer = nation.id === normalizedPlayerId;
+  // Only the control roster governs simulation. The selected nation is a report view.
+  const viewer = findPlayerId(next);
+  const humanIds = new Set(options.sharedWorld
+    ? [...(options.humanNationIds ?? [])].filter(id => next.nations[id] && !next.nations[id].defeated).sort()
+    : [viewer]);
+  const playerId = humanIds.has(viewer) ? viewer : humanIds.values().next().value
+    ?? Object.values(next.nations).find(n => !n.defeated)?.id ?? viewer;
+  next.playerNationId = playerId;
+  for (const nation of Object.values(next.nations)) nation.isPlayer = nation.id === playerId;
+  for (const memory of Object.values(next.aiMemory ?? {})) {
+    if (memory?.incidents?.length) memory.incidents = recentIncidents(memory.incidents, next.turn);
+  }
+  options.onPhase?.('setup');
+  const rulers = settleDomesticAffairs(next, humanIds);
+  if (!rulers.size) {
+    next.history = [];
+    next.lastReport = null;
+  }
 
-  const playerId = findPlayerId(next);
-  const humanIds = new Set(options.humanNationIds ?? []);
-  const rulers = new Map([playerId, ...[...humanIds].sort().filter((id) =>
-    id !== playerId && next.nations[id] && !next.nations[id].defeated)]
-    .map((id) => [id, settleRuler(next, id)] as const));
-
-  settleAIDomesticAffairs(next, new Set(rulers.keys()));
+  options.onPhase?.('domestic');
   settleDiplomacy(next);
   settleDiplomaticAccords(next);
+  options.onPhase?.('diplomacy');
   const battles = settleWarsPure(next);
   applySettleWarsResult(next, battles);
 
+  options.onPhase?.('war');
   // 王朝系统先纯计算，再把结果合并到隔离后的 next。
   for (const nation of Object.values(next.nations)) {
     if (nation.defeated) continue;
@@ -233,34 +201,31 @@ export function processTurn(state: GameState, options: ProcessTurnOptions = {}):
     }
   }
 
+  options.onPhase?.('dynasty');
   const availableEvents = createEventAvailabilityIndex(next);
   for (const [id, settlement] of rulers) {
     const nation = next.nations[id];
     if (nation.defeated) continue;
-    settlement.eventIds = rollEvents(nation, { ...next, playerNationId: id }, rng, 2, availableEvents);
+    // A deadline may pass before the ruler has answered the previous batch.
+    // Preserve the choices, but do not add another batch until they are resolved.
+    if (!options.sharedWorld || !next.pendingEvents.some(p => p.nationId === id)) {
+      settlement.eventIds.push(...rollEvents(nation, next, rng, 2, availableEvents, undefined, 'human'));
+    }
     for (const eid of settlement.eventIds) {
       if (EVENT_BY_ID[eid] && !next.pendingEvents.some((p) => p.nationId === id && p.eventId === eid)) {
         next.pendingEvents.push({ nationId: id, eventId: eid });
       }
     }
-    if (nation.govTransitionTurns && nation.govTransitionTurns > 0) nation.govTransitionTurns -= 1;
   }
-  const aiCaretaker = !!options.sharedWorld && !humanIds.size;
-  if (aiCaretaker) next.nations[playerId].isPlayer = false;
-  runAITurnPhase(next, playerId, rng, { humanNationIds: humanIds, eventAvailability: availableEvents, openingNations: state.nations });
-  if (aiCaretaker) {
-    resolvePendingEventsForAI(next.nations[playerId], next, rng, undefined, availableEvents);
-    next.nations[playerId].isPlayer = true;
-  }
+  options.onPhase?.('events');
+  runAITurnPhase(next, rng, { humanNationIds: humanIds, eventAvailability: availableEvents, openingNations: state.nations });
 
-  // triggeredEvents 上限 1000
-  if (next.triggeredEvents.length > 1000) {
-    next.triggeredEvents = next.triggeredEvents.slice(-1000);
-  }
+  options.onPhase?.('ai');
+  trimEventHistory(next, availableEvents);
 
   const eventsByNation = new Map([...rulers].map(([id, data]) =>
-    [id, collectWorldEvents(state, next, id, data.playerProvs)] as const));
-  if (!options.sharedWorld) resolveFailuresAndRebellions(next, playerId, state.nations[playerId].capital);
+    [id, collectWorldEvents(state, next, id, data.openingProvinces)] as const));
+  const secessions = options.sharedWorld ? null : resolveFailuresAndRebellions(next, playerId, state.nations[playerId].capital).length;
   decayRebelNations(next);
   const previousHistory = next.history;
   for (const [id, data] of rulers) {
@@ -272,7 +237,7 @@ export function processTurn(state: GameState, options: ProcessTurnOptions = {}):
       focusNote = focus.note;
     }
     const report = buildReport(next.nations[id], provincesOf(id, next.provinces), next, state,
-      data.econ, data.pop, data.cr, data.eventIds, eventsByNation.get(id)!, battles.warUpdates);
+      data.econ, data.pop, secessions, data.eventIds, eventsByNation.get(id)!, battles.warUpdates);
     if (focusNote) report.strategicNotes = [focusNote];
     report.provinceChanges = collectPlayerProvinceChanges(state, next, id);
     const history = [...(next.sharedHistories?.[id] ?? previousHistory.filter((r) => r.nationId === id)), report].slice(-10);
@@ -292,9 +257,6 @@ export function processTurn(state: GameState, options: ProcessTurnOptions = {}):
     if (!options.deferNationalMilestones) detectMilestones(next, state);
     detectBattleMilestones(next, state, battles.warUpdates);
   }
-  return { state: next, report: next.lastReport! };
+  options.onPhase?.('settlement');
+  return { state: next, report: next.lastReport };
 }
-
-// 兼容既有测试与外部调用；现在唯一正式实现已经具备完整输入隔离。
-/** @deprecated 兼容旧调用方；新代码请直接使用 processTurn。 */
-export const processTurnPure = processTurn;

@@ -108,6 +108,27 @@ function defineEvent(
 }
 
 export const EVENTS: EventDef[] = [
+  defineEvent('evt_public_pledge', '三年之诺', '一摞田契，一把驿站的旧钥匙。农户和商队都想请你在诏书上落印。往后三年，守诺两年即可兑现，失约两年须赔付60金或失去5点法统。',
+    'politics', {}, uniqueFollowUp, [
+      option('给农户减税', { factionSat: commonersReaction(3) }, 1),
+      option('为商队保路', { factionSat: fr('merchants', 3) }, 1),
+      option('暂不落印', {}, 1),
+    ]),
+  defineEvent('evt_tax_kept', '荒田生烟', '第二次减税后，村外荒田上搭起了草棚。新来的佃户想要地契，乡老却想把地留作义仓田。',
+    'politics', {}, uniqueFollowUp, [
+      option('给佃户发地契', { population: 45, legitimacy: 3 }, 1),
+      option('留作义仓田', { food: 90, stability: 3 }, 1),
+    ]),
+  defineEvent('evt_trade_kept', '驿路重开', '商队已在两个年头平安归来。商会送来一箱银币和一册沿途绘制的水陆图，只请朝廷择一收下。',
+    'economy', {}, uniqueFollowUp, [
+      option('收银充库', { gold: 100 }, 1),
+      option('抄绘水陆图', { sciPt: 12, influence: 5 }, 1),
+    ]),
+  defineEvent('evt_pledge_broken', '诏书上的旧印', '请愿人第二次空手而归。他们把当年的诏书送回宫门，印泥已经褪色，字迹依然分明。',
+    'politics', {}, uniqueFollowUp, [
+      option('当众认过', { legitimacy: -5 }, 1),
+      option('拨款赔付', { gold: -60 }, 1),
+    ]),
   defineEvent('evt_eastern_reform', '开国议政', '地方税册多年未厘清。朝廷要拨款清查田亩，还是把征收权交给地方？',
     'politics', {}, uniqueFollowUp, [
       option('拨款丈量田亩', { gold: -80, efficiency: 8, corruption: -4, factionSat: noblesReaction(-8) }, 1),

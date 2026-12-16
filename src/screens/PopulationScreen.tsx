@@ -16,9 +16,10 @@ function tone(v: number, highGood = true): 'danger' | 'warn' | 'good' | 'info' {
 }
 
 export default function PopulationScreen() {
-  const { state, appeaseFaction } = useGameStore();
-  const pid = useGameStore((s) => s.state.playerNationId);
-  const player = useGameStore((s) => s.state.nations[pid]);
+  const state = useGameStore(s => s.state);
+  const appeaseFaction = useGameStore(s => s.appeaseFaction);
+  const pid = state.playerNationId;
+  const player = state.nations[pid];
   const provs = provincesOf(pid, state.provinces);
   const totalPop = provs.reduce((s, p) => s + p.population, 0);
   const avgUnrest = provs.length ? provs.reduce((s, p) => s + p.unrest, 0) / provs.length : 0;

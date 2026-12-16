@@ -1,7 +1,7 @@
 import { clamp } from '../utils/math';
-import { warDeclarationBlocker } from '../engine/military';
-// V41 AI 战争决策：让 AI 基于 warAssessment 做宣战判断，而不是随机开战。
-// 纯函数，不改 GameState；后续可接入 AI 回合。
+import { nationalProfile } from './foreignPolicy';
+import { bilateralMemory } from './diplomaticHistory';
+import { warDeclarationBlocker } from './military';
 
 import type { DiplomaticRelation, GameState, Province } from '../types/game';
 import { assessWar, warDiplomacy, type WarAssessment } from './warAssessment';
@@ -57,7 +57,16 @@ function buildCandidate(state: GameState, attackerId: string, target: Province, 
   const expansionBias = nation?.tendency.expansionist ?? 50;
   const militarism = nation?.tendency.militarism ?? 50;
   const commercePenalty = Math.max(0, (nation?.tendency.commerce ?? 50) - 55) * 0.25;
+  const focus = nationalProfile(nation).focus;
+  const rel = diplomacy.outgoing.get(target.ownerId);
+  const ties = bilateralMemory(state, attackerId, target.ownerId).score;
+  // A strong commercial relationship matters more to a trading nation.
+  const bias = focus === 'expansion' ? 5 : focus === 'trade' && rel?.treaty === 'trade' ? -8 : 0;
+  // Only expansionist courts press a bitter dispute, and never for a trade partner.
+  const dispute = focus === 'expansion' && rel?.treaty === 'none'
+    ? clamp((-40 - rel.relation) / 10, 0, 5) : 0;
   const score = clamp(
+    bias + dispute - clamp(ties / 4, -6, 8) +
     assessment.readiness * 0.34 +
     assessment.winChance * 0.32 +
     (100 - assessment.diplomaticRisk) * 0.12 +
@@ -70,24 +79,26 @@ function buildCandidate(state: GameState, attackerId: string, target: Province, 
     `胜率 ${assessment.winChance}%、备战度 ${assessment.readiness}%。`,
     relationLine(diplomacy.outgoing.get(target.ownerId)),
   ];
+  if (bias < 0) reasons.push('开战会损失重要商路。');
+  if (ties >= 10) reasons.push('对方曾经守信，开战代价更高。');
   if (assessment.logisticsPressure > 60) reasons.push('后勤压力偏高，需先调兵或补给。');
   if (assessment.fiscalPressure > 60) reasons.push('财政压力偏高，战争可能拖垮国库。');
   if (assessment.recommendation === 'attack_now') reasons.push('战争评估建议可立即开战。');
   return { defenderId: target.ownerId, targetProvinceId: target.id, targetName: target.name, assessment, score: n(score), reasons };
 }
 
-export function decideAiWar(state: GameState, attackerId: string): AiWarDecision {
+export function decideAiWar(state: GameState, attackerId: string, owned?: Province[]): AiWarDecision {
   const nation = state.nations[attackerId];
   if (!nation) return { attackerId, type: 'avoid', label: '国家缺失', confidence: 0, alternatives: [], reasons: ['找不到该 AI 国家。'] };
   if (nation.defeated) return { attackerId, type: 'avoid', label: '已战败', confidence: 0, alternatives: [], reasons: ['战败国家不会主动开战。'] };
   if (atWar(state, attackerId)) return { attackerId, type: 'avoid', label: '已有战争', confidence: 80, alternatives: [], reasons: ['当前已有战争，避免多线作战。'] };
 
   const diplomacy = warDiplomacy(state, attackerId);
-  const frontier = new Set(ownedProvinces(state, attackerId).flatMap((p) => p.adjacent));
+  const frontier = new Set((owned ?? ownedProvinces(state, attackerId)).flatMap((p) => p.adjacent));
   const candidates = [...frontier].map((id) => state.provinces[id]).filter((p) => p && p.ownerId !== attackerId)
     .map((p) => buildCandidate(state, attackerId, p, diplomacy))
     .filter((x): x is AiWarCandidate => !!x)
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => b.score - a.score || (a.targetProvinceId < b.targetProvinceId ? -1 : a.targetProvinceId > b.targetProvinceId ? 1 : 0));
 
   const best = candidates[0];
   if (!best) return { attackerId, type: 'avoid', label: '无合法目标', confidence: 75, alternatives: [], reasons: ['周边没有可攻击的非同盟/非停战目标。'] };

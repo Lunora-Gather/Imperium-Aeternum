@@ -373,7 +373,7 @@ export interface AIMemoryEntry {
 
 export interface DiplomaticMemoryIncident {
   actorId: string;
-  kind: 'envoy' | 'trade' | 'alliance' | 'marriage' | 'culture' | 'summit' | 'espionage' | 'war' | 'peace';
+  kind: 'envoy' | 'trade' | 'alliance' | 'marriage' | 'culture' | 'summit' | 'espionage' | 'war' | 'peace' | 'accord';
   impact: number;
   turn: number;
   summary: string;
@@ -419,7 +419,13 @@ export interface AmbitionMeta {
 export type PersistedAmbitionMeta = Partial<AmbitionMeta> & Pick<AmbitionMeta, 'playerNationId' | 'worldProvinces'>;
 
 // ── 全局游戏状态 ──
+export interface PublicPledge {
+  kind: 'tax' | 'trade';
+  years: boolean[];  // Completed years after the audience, in settlement order.
+}
+
 export interface GameState {
+  publicPledge?: PublicPledge;
   version: number;                  // 存档 schema 版本
   scenarioId?: string;             // 剧本身份；旧存档缺失时按世界规模回退
   turn: number;                     // 当前回合（0 起，回合末 +1）

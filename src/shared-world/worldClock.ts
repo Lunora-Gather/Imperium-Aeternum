@@ -1,41 +1,56 @@
-import { isControlLeaseExpired } from './controlLease';
-import type { NationControl, NationRuntimeAssignment, SharedWorldInstance, WorldTickPlan } from './types';
+import type { NationControl } from './types';
 
-export interface WorldTickContext {
-  world: SharedWorldInstance;
-  controls: readonly NationControl[];
-  nationIds: readonly string[];
-  onlineUserIds: ReadonlySet<string>;
+interface Schedule {
+  status?: string;
+  phase?: string;
+  snapshotFileId?: string | null;
+  pauseWhenEmpty?: boolean;
+  planningDeadlineAt: string;
+  planningWindowSeconds?: number;
+}
+
+type Activity = Partial<Pick<NationControl, 'claimedAt' | 'lastActiveAt'>>;
+
+export function wasWorldActiveDuringWindow(world: Schedule, controls: readonly Activity[]) {
+  if (!world.pauseWhenEmpty) return true;
+  const deadline = Date.parse(world.planningDeadlineAt);
+  const windowMs = Number(world.planningWindowSeconds) * 1000;
+  if (!Number.isFinite(deadline) || !Number.isFinite(windowMs) || windowMs <= 0) return false;
+  const openedAt = deadline - windowMs;
+  return controls.some(c => Date.parse(c.lastActiveAt ?? c.claimedAt ?? '') >= openedAt);
+}
+
+function inPlanning(world: Schedule) {
+  return world.status === 'active' && world.phase === 'planning' && !!world.snapshotFileId;
+}
+
+export function isWorldDue(world: Schedule, nowMs = Date.now()) {
+  return inPlanning(world) && Date.parse(world.planningDeadlineAt) <= nowMs;
+}
+
+interface WorldTickContext {
+  world: Schedule;
+  /** The gateway has already removed expired leases and defeated nations. */
+  living: readonly (Activity & Pick<NationControl, 'nationId'>)[];
   readyNationIds: ReadonlySet<string>;
-  now: Date;
+  trigger: 'vote' | 'schedule';
+  nowMs: number;
 }
 
-function assignmentForNation(context: WorldTickContext, nationId: string): NationRuntimeAssignment {
-  const control = context.controls.find((entry) => entry.nationId === nationId && entry.worldId === context.world.id);
-  const controllerUserId = control?.controllerUserId ?? null;
-  const leaseActive = !!control && !isControlLeaseExpired(control, context.now);
-  const controllerOnline = !!controllerUserId && leaseActive && context.onlineUserIds.has(controllerUserId);
-  if (controllerOnline) {
-    return { nationId, controllerUserId, mode: 'human_active', ready: context.readyNationIds.has(nationId) };
+// Votes and reconnects must never act as the scheduler, even after the deadline.
+export function buildWorldTickPlan({ world, living, readyNationIds, trigger, nowMs }: WorldTickContext) {
+  const humanNationIds = living.map(c => c.nationId);
+  const requiredCount = humanNationIds.length;
+  const readyCount = humanNationIds.filter(id => readyNationIds.has(id)).length;
+  const result = (shouldAdvance: boolean, reason: string) =>
+    ({ shouldAdvance, reason, readyCount, requiredCount, humanNationIds });
+  if (!inPlanning(world)) return result(false, 'world_inactive');
+  if (trigger === 'schedule') {
+    if (!isWorldDue(world, nowMs)) return result(false, 'not_due');
+    if (!wasWorldActiveDuringWindow(world, living)) return result(false, 'empty_world');
+    return result(true, 'deadline_reached');
   }
-  if (controllerUserId && leaseActive && context.world.tickPolicy.caretakerEnabled) {
-    return { nationId, controllerUserId, mode: 'human_away', ready: true };
-  }
-  return { nationId, controllerUserId: leaseActive ? controllerUserId : null, mode: 'ai_autonomous', ready: true };
-}
-
-export function buildWorldTickPlan(context: WorldTickContext): WorldTickPlan {
-  const assignments = context.nationIds.map((nationId) => assignmentForNation(context, nationId));
-  const base = { worldId: context.world.id, baseRevision: context.world.revision, turn: context.world.turn, assignments };
-  if (context.world.status !== 'active' || context.world.phase !== 'planning') {
-    return { ...base, shouldAdvance: false, reason: 'world_inactive' };
-  }
-  const activeHumans = assignments.filter((entry) => entry.mode === 'human_active');
-  if (context.world.tickPolicy.pauseWhenEmpty && activeHumans.length === 0) {
-    return { ...base, shouldAdvance: false, reason: 'empty_world' };
-  }
-  const deadlineReached = Date.parse(context.world.planningDeadlineAt) <= context.now.getTime();
-  if (deadlineReached) return { ...base, shouldAdvance: true, reason: 'deadline_reached' };
-  if (activeHumans.every((entry) => entry.ready)) return { ...base, shouldAdvance: true, reason: 'all_active_ready' };
-  return { ...base, shouldAdvance: false, reason: 'waiting_for_players' };
+  if (!requiredCount) return result(false, 'empty_world');
+  if (readyCount !== requiredCount) return result(false, 'waiting_for_players');
+  return result(true, 'all_ready');
 }

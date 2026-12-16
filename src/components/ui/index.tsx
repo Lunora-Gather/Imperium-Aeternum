@@ -164,15 +164,14 @@ export function StatusDot({ status }: { status: 'good' | 'warn' | 'danger' | 'ne
 // ── ResourceStrip：header 常驻速览，display 字体大号 ──
 export function ResourceStrip({ items }: { items: { label: string; value: number; warn?: boolean; color?: string; icon?: string }[] }) {
   return (
-    <div style={{ display: 'flex', gap: 'var(--space-5)', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+    <div className="ia-resource-strip">
       {items.map((it) => (
-        <div key={it.label} style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1, alignItems: 'flex-start' }}>
+        <div key={it.label}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--text-dim)' }}>
             {it.icon && <span style={{ fontSize: 10, opacity: 0.7 }}>{it.icon}</span>}
-            <span className="ia-up" style={{ fontSize: 9 }}>{translate(it.label)}</span>
+            <span className="ia-up">{translate(it.label)}</span>
           </div>
           <span className="ia-num" style={{
-            fontSize: 18, fontWeight: 700,
             color: it.warn ? 'var(--war)' : (it.color ?? 'var(--text)'),
           }}>{Math.round(it.value)}</span>
         </div>

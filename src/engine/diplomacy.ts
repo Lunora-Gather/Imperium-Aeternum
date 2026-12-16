@@ -7,7 +7,6 @@ import { relationDrift, computeThreat } from './formulas';
 import { clamp } from '../utils/math';
 import { provincesOf, getRelationObj, relationPair } from './init';
 import { addChronicle } from './chronicle';
-import { mulberry32 } from '../utils/random';
 
 // ── DEC-013: 默认关系即时计算（稀疏外交核心） ──
 // 对于没有显式 DiplomaticRelation 的国家对，按文化/宗教/距离算默认值
@@ -58,32 +57,11 @@ export function peacefulRelationPair(state: GameState, from: string, to: string)
   return pair?.every((r) => r.treaty !== 'war' && r.treaty !== 'truce') ? pair : null;
 }
 
-export function improveRelation(nation: Nation, target: string, state: GameState): { ok: boolean; reason?: string } {
-  const pair = peacefulRelationPair(state, nation.id, target);
-  if (!pair) return { ok: false, reason: '当前无法改善关系' };
-  if (nation.resources.influence < 20) return { ok: false, reason: '影响力不足' };
-  nation.resources.influence -= 20;
-  pair[0].relation = clamp(pair[0].relation + 5, -100, 100);
-  return { ok: true };
-}
-
-export function establishTrade(nation: Nation, target: string, state: GameState): { ok: boolean; reason?: string } {
-  const pair = peacefulRelationPair(state, nation.id, target);
-  if (!pair || pair.some((r) => r.treaty !== 'none') || pair[0].relation < 0) return { ok: false, reason: '无法建立贸易' };
-  if (nation.resources.influence < 30) return { ok: false, reason: '影响力不足' };
-  nation.resources.influence -= 30;
-  for (const r of pair) { r.treaty = 'trade'; r.tradeDep = Math.max(30, r.tradeDep); }
-  pair[1].relation = clamp(pair[1].relation + 10, -100, 100);
-  return { ok: true };
-}
-
-export function formAlliance(nation: Nation, target: string, state: GameState): { ok: boolean; reason?: string } {
-  const pair = peacefulRelationPair(state, nation.id, target);
-  if (!pair || pair.some((r) => r.treaty === 'alliance') || pair[0].relation < 50) return { ok: false, reason: '无法结盟' };
-  if (nation.resources.influence < 50) return { ok: false, reason: '影响力不足' };
-  nation.resources.influence -= 50;
-  for (const r of pair) { r.treaty = 'alliance'; r.trust = clamp(r.trust + 20, 0, 100); }
-  return { ok: true };
+export function establishTrade(pair: DiplomaticRelation[]): void {
+  for (const r of pair) {
+    r.treaty = 'trade';
+    r.tradeDep = Math.max(r.tradeDep, 20);
+  }
 }
 
 export function breakTreaty(nation: Nation, target: string, state: GameState): void {
@@ -91,92 +69,6 @@ export function breakTreaty(nation: Nation, target: string, state: GameState): v
   if (!pair || pair.every((r) => r.treaty === 'none')) return;
   for (const r of pair) { r.treaty = 'none'; r.trust = clamp(r.trust - 30, 0, 100); }
   pair[0].relation = clamp(pair[0].relation - 20, -100, 100);
-}
-
-// E17: 间谍活动——窃取科技/煽动叛乱/刺探军情（耗影响力，失败降信任）
-export function espionage(nation: Nation, target: string, state: GameState, kind: 'steal_tech' | 'foment_rebellion' | 'spy_military'): { ok: boolean; reason?: string; result?: string } {
-  if (nation.resources.influence < 40) return { ok: false, reason: '影响力不足（需 40）' };
-  const targetNation = state.nations[target];
-  if (!targetNation) return { ok: false, reason: '目标国不存在' };
-  if (targetNation.defeated) return { ok: false, reason: '目标已亡' };
-  const rel = getRelationObj(nation.id, target, state);
-  if (rel?.treaty === 'alliance') return { ok: false, reason: '同盟国不可间谍' };
-  nation.resources.influence -= 40;
-  // P1fix: 确定性 rng——保证同种子可复现（原 Math.random 破坏可复现性）
-  const rng = mulberry32((state.seed ^ 0x5DEECE) ^ (state.turn * 31) ^ (nation.id.length * 7));
-  // 成功率：基础 50% + 影响力差/10 - 对方行政效率/200
-  const efficiencyDef = targetNation.government.efficiency ?? 50;
-  const successRate = 0.5 + (nation.resources.influence - targetNation.resources.influence) / 200 - efficiencyDef / 400;
-  const success = rng() < Math.max(0.2, Math.min(0.85, successRate));
-  if (!success) {
-    // 失败：信任大降，关系降，可能触发外交事件
-    if (rel) { rel.trust = clamp(rel.trust - 25, 0, 100); rel.relation = clamp(rel.relation - 15, -100, 100); }
-    const rel2 = getRelationObj(target, nation.id, state);
-    if (rel2) { rel2.trust = clamp(rel2.trust - 25, 0, 100); rel2.relation = clamp(rel2.relation - 15, -100, 100); }
-    return { ok: false, reason: '间谍败露！', result: `${targetNation.name} 查获间谍，信任骤降` };
-  }
-  if (kind === 'steal_tech') {
-    // 窃取：随机降对方一科技等级，自己+1（同分支）—— E22: 含 culture 分支
-    const branches = ['agri', 'mil', 'admin', 'culture'] as const;
-    const branch = branches[Math.floor(rng() * 4)];
-    if (targetNation.tech[branch] > 0) {
-      targetNation.tech[branch] = Math.max(0, targetNation.tech[branch] - 1);
-      nation.tech[branch] = Math.min(8, nation.tech[branch] + 1);
-      return { ok: true, result: `窃取 ${targetNation.name} ${branch} 科技成功` };
-    }
-    return { ok: false, reason: '对方科技不足', result: '无所获' };
-  }
-  if (kind === 'foment_rebellion') {
-    // 煽叛：对方随机省份 unrest +20, rebellionRisk +15
-    const targetProvs = Object.values(state.provinces).filter((p) => p.ownerId === target);
-    if (targetProvs.length === 0) return { ok: false, reason: '对方无省份' };
-    const prov = targetProvs[Math.floor(rng() * targetProvs.length)];
-    prov.unrest = clamp(prov.unrest + 20, 0, 100);
-    prov.rebellionRisk = clamp(prov.rebellionRisk + 15, 0, 100);
-    prov.loyalty = clamp(prov.loyalty - 15, 0, 100);
-    return { ok: true, result: `煽动 ${prov.name} 叛乱成功` };
-  }
-  // spy_military：刺探军情（返回对方军力信息，无副作用）
-  const armyTotal = targetNation.army.reduce((s, a) => s + a.size, 0);
-  return { ok: true, result: `刺探成功：${targetNation.name} 总兵力 ${armyTotal}，士气均值 ${Math.round(targetNation.army.reduce((s, a) => s + a.morale, 0) / Math.max(1, targetNation.army.length))}` };
-}
-
-// E17: 联姻——缔结血脉同盟（耗金+影响力，关系+信任大升，合法+）
-export function dynasticMarriage(nation: Nation, target: string, state: GameState): { ok: boolean; reason?: string; result?: string } {
-  if (nation.resources.influence < 30) return { ok: false, reason: '影响力不足（需 30）' };
-  if (nation.resources.gold < 80) return { ok: false, reason: '金不足（需 80）' };
-  const targetNation = state.nations[target];
-  if (!targetNation) return { ok: false, reason: '目标国不存在' };
-  if (targetNation.defeated) return { ok: false, reason: '目标已亡' };
-  const rel = getRelationObj(nation.id, target, state);
-  if (!rel) return { ok: false, reason: '无外交关系' };
-  if (rel.treaty === 'war') return { ok: false, reason: '处于战争' };
-  if (rel.relation < 20) return { ok: false, reason: '关系过差（需≥20）' };
-  nation.resources.influence -= 30;
-  nation.resources.gold -= 80;
-  rel.relation = clamp(rel.relation + 15, -100, 100);
-  rel.trust = clamp(rel.trust + 25, 0, 100);
-  nation.government.legitimacy = clamp(nation.government.legitimacy + 5, 0, 100);
-  const rel2 = getRelationObj(target, nation.id, state);
-  if (rel2) { rel2.relation = clamp(rel2.relation + 15, -100, 100); rel2.trust = clamp(rel2.trust + 25, 0, 100); }
-  return { ok: true, result: `与 ${targetNation.name} 缔结联姻，血脉同盟` };
-}
-
-// E17: 文化输出——向目标国输出文化，提升影响力获取+关系（耗科研点）
-export function culturalExport(nation: Nation, target: string, state: GameState): { ok: boolean; reason?: string; result?: string } {
-  if (nation.resources.sciPt < 30) return { ok: false, reason: '科研点不足（需 30）' };
-  const targetNation = state.nations[target];
-  if (!targetNation) return { ok: false, reason: '目标国不存在' };
-  if (targetNation.defeated) return { ok: false, reason: '目标已亡' };
-  const rel = getRelationObj(nation.id, target, state);
-  if (!rel) return { ok: false, reason: '无外交关系' };
-  if (rel.treaty === 'war') return { ok: false, reason: '处于战争' };
-  nation.resources.sciPt -= 30;
-  nation.resources.influence = clamp(nation.resources.influence + 10, 0, 200);
-  rel.relation = clamp(rel.relation + 8, -100, 100);
-  const rel2 = getRelationObj(target, nation.id, state);
-  if (rel2) rel2.relation = clamp(rel2.relation + 8, -100, 100);
-  return { ok: true, result: `向 ${targetNation.name} 输出文化，影响力+10` };
 }
 
 export { relationDrift };
@@ -240,7 +132,7 @@ export function settleDiplomacyPure(state: GameState): DiplomacyPartial {
     const finalThreat = fromMil === undefined || toMil === undefined ? r.threat : computeThreat(fromMil, toMil, counts.get(r.to) ?? 0, r.relation);
     let finalRelation = r.relation;
     if (finalTreaty !== 'war') {
-      const d = relationDrift(finalTreaty, borderClash, finalThreat, commonEnemy);
+      const d = relationDrift(finalTreaty, borderClash, finalThreat, commonEnemy, r.relation, r.trust);
       finalRelation = clamp(r.relation + d, -100, 100);
     }
     relationsFinal[relKey(r)] = { threat: finalThreat, relation: finalRelation, truceTurns: finalTruceTurns, treaty: finalTreaty };

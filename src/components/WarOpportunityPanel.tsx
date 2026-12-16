@@ -2,7 +2,7 @@
 
 import { Tag, sideRule } from './ui';
 import type { WarOpportunityAdvice } from '../gameplay/warOpportunityAdvisor';
-import type { WarAssessmentTone } from '../gameplay/warAssessment';
+import type { WarAssessmentTone } from '../engine/warAssessment';
 import { localizeReactTree } from '../i18n/reactTree';
 import { registerGovernanceTranslations } from '../i18n/catalogs/governance';
 import { useI18n } from '../i18n';

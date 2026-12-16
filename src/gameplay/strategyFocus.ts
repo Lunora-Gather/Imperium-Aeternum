@@ -1,8 +1,10 @@
-// 战略焦点层：玩家国策 + AI 长期战略 + AI 记忆 + AI 领土野心
-// 玩家国策保证总览页按钮有效；AI 记忆让国家长期记住宿敌、伙伴、关注目标和领土野心。
+import { establishTrade } from '../engine/diplomacy';
+import { bilateralMemory } from '../engine/diplomaticHistory';
+import { nationalProfile, partnerScore, treatyGap, treatyObjection } from '../engine/foreignPolicy';
+// 单机 AI 长期战略、外交记忆和领土目标。
 
 import { clamp } from '../utils/math';
-import type { AIFocusKind, AIMemoryEntry, AIStrategyEntry, AITerritoryMemory, DiplomaticRelation, GameState, Nation, Province, StrategyFocusId } from '../types/game';
+import type { AIFocusKind, AIMemoryEntry, AIStrategyEntry, AITerritoryMemory, DiplomaticRelation, GameState, Nation, Province } from '../types/game';
 export type { StrategyFocusId } from '../types/game';
 
 export interface AIStrategyInfo {
@@ -53,18 +55,6 @@ function buildStrategyIndex(state: GameState): StrategyIndex {
   return { provincesByOwner, neighborsByNation, relations, playerRelevant };
 }
 
-export function applyPlayerFocus(state: GameState, focus: StrategyFocusId, pid = playerId(state)): { state: GameState; note: string } {
-  const player = state.nations[pid]; if (!player) return { state, note: '' };
-  const next: GameState = { ...state, nations: { ...state.nations, [pid]: { ...player, resources: { ...player.resources }, government: { ...player.government }, army: player.army.map((a) => ({ ...a })) } }, provinces: { ...state.provinces }, relations: focus === 'diplomacy' ? state.relations.map((r) => r.from === pid || r.to === pid ? { ...r } : r) : state.relations };
-  if (pid === next.playerNationId) next.strategyFocus = focus; const p = next.nations[pid] as Nation; const provs = provincesOf(next, pid); const scale = Math.max(1, Math.min(12, provs.length));
-  if (focus === 'balance') { p.resources.adminPt += 1; return { state: next, note: '均衡国策：行政点 +1' }; }
-  if (focus === 'stability') { p.government.stability = clamp(p.government.stability + 1); p.resources.gold -= Math.max(4, Math.round(scale * 1.5)); for (const prov of provs) next.provinces[prov.id] = { ...prov, unrest: clamp(prov.unrest - 1), rebellionRisk: clamp(prov.rebellionRisk - 1) }; return { state: next, note: '安民国策：安定 +1，地方不满下降' }; }
-  if (focus === 'prosperity') { p.resources.gold += Math.round(6 + scale * 3); p.resources.food += Math.round(8 + scale * 4); p.government.corruption = clamp(p.government.corruption + 0.5); return { state: next, note: '富国国策：国库与粮储增长，腐败略升' }; }
-  if (focus === 'military') { p.resources.supply += 8; p.warExhaustion = clamp(p.warExhaustion + 0.5); p.army = p.army.map((a) => ({ ...a, morale: clamp(a.morale + 1), training: clamp(a.training + 1), supply: clamp(a.supply + 2) })); return { state: next, note: '强军国策：补给增长，军队士气与训练提升' }; }
-  if (focus === 'diplomacy') { p.resources.influence += 4; for (const r of next.relations) if (r.from === pid || r.to === pid) { r.relation = clamp(r.relation + 1, -100, 100); r.trust = clamp(r.trust + 0.5, 0, 100); r.threat = clamp(r.threat - 0.5, 0, 100); } return { state: next, note: '睦邻国策：影响力增加，周边关系略有改善' }; }
-  p.resources.sciPt += 4; p.resources.adminPt += 1; p.government.stability = clamp(p.government.stability - 1); return { state: next, note: '改革国策：科研与行政增长，短期安定承压' };
-}
-
 function borderProvinces(state: GameState, nationId: string, index?: StrategyIndex): Province[] {
   return provincesOf(state, nationId, index).filter((p) => p.adjacent.some((id) => state.provinces[id] && state.provinces[id].ownerId !== nationId));
 }
@@ -87,46 +77,88 @@ function bestCoreProvince(state: GameState, nation: Nation, index: StrategyIndex
   const owned = [...provincesOf(state, nation.id, index)];
   return owned.sort((a, b) => (b.isCapital ? 10000 : 0) + b.population + b.agriBase * 50 + b.garrison * 0.5 - ((a.isCapital ? 10000 : 0) + a.population + a.agriBase * 50 + a.garrison * 0.5))[0]?.id;
 }
-function revengeProvince(state: GameState, nation: Nation): string | undefined {
-  const wars = state.wars.filter((w) => [w.attackerId, w.defenderId].includes(nation.id));
-  const losing = wars.sort((a, b) => b.progress - a.progress)[0];
-  if (!losing) return undefined;
-  return losing.progress > 55 ? losing.targetProvinceId : undefined;
-}
-
 function scoreTargets(state: GameState, nation: Nation, index: StrategyIndex) {
   const neighbors = neighborsOf(state, nation.id, index);
-  return neighbors.map((id) => {
+  const myArmy = armySize(nation);
+  return [...neighbors].sort().map((id) => {
     const target = state.nations[id]; const rel = relationOf(state, nation.id, id, index);
     const war = state.wars.some((w) => [w.attackerId, w.defenderId].includes(nation.id) && [w.attackerId, w.defenderId].includes(id));
-    const myArmy = armySize(nation); const otherArmy = target ? armySize(target) : 0;
+    const otherArmy = target ? armySize(target) : 0;
     const relation = rel?.relation ?? 0; const threat = rel?.threat ?? 0; const trust = rel?.trust ?? 50;
     const weakness = Math.max(0, myArmy - otherArmy) / Math.max(80, otherArmy + 1);
-    const remembered = (state.aiMemory?.[nation.id]?.incidents ?? [])
-      .filter((incident) => incident.actorId === id && state.turn - incident.turn <= 30)
-      .reduce((sum, incident) => sum + incident.impact * Math.max(0.25, 1 - (state.turn - incident.turn) / 40), 0);
+    const remembered = bilateralMemory(state, nation.id, id).score;
     return {
       id, relation, threat, trust, treaty: rel?.treaty ?? 'none',
       rival: (war ? 80 : 0) + threat * 0.8 + Math.max(0, -relation) * 0.7 + weakness * 12 + Math.max(0, -remembered),
-      partner: (rel?.treaty === 'trade' ? 45 : 0) + (rel?.treaty === 'alliance' ? 55 : 0) + Math.max(0, relation) * 0.7 + trust * 0.4 + Math.max(0, remembered),
+      partner: rel && target && !war && rel.treaty !== 'truce' && !treatyGap(nation, remembered)
+        ? partnerScore(state, nation, target, rel, remembered) : -Infinity,
       watch: threat * 0.7 + Math.abs(relation) * 0.25 + Math.max(0, otherArmy - myArmy) / Math.max(80, myArmy + 1) * 20,
     };
   }).filter((x) => !!state.nations[x.id] && !state.nations[x.id].defeated);
 }
 
-function updateAIMemory(state: GameState, nation: Nation, index: StrategyIndex): AIMemoryEntry {
+type Targets = ReturnType<typeof scoreTargets>;
+
+function updateAIMemory(state: GameState, nation: Nation, index: StrategyIndex, scored: Targets): AIMemoryEntry {
   state.aiMemory = state.aiMemory ?? {};
   const old = state.aiMemory[nation.id] ?? { rivalScore: 0, partnerScore: 0, watchScore: 0, lastUpdated: state.turn };
-  const scored = scoreTargets(state, nation, index); const rival = [...scored].sort((a, b) => b.rival - a.rival)[0]; const partner = [...scored].sort((a, b) => b.partner - a.partner)[0]; const watch = [...scored].sort((a, b) => b.watch - a.watch)[0];
-  const desired = bestDesiredProvince(state, nation, index); const core = bestCoreProvince(state, nation, index); const revenge = revengeProvince(state, nation);
+  const rival = [...scored].sort((a, b) => b.rival - a.rival)[0]; const partner = [...scored].sort((a, b) => b.partner - a.partner)[0]; const watch = [...scored].sort((a, b) => b.watch - a.watch)[0];
+  const desired = bestDesiredProvince(state, nation, index);
   const oldTerr = old.territory;
-  const terr: AITerritoryMemory = { coreProvinceId: core ?? oldTerr?.coreProvinceId, desiredProvinceId: desired.score >= 32 ? desired.id : oldTerr?.desiredProvinceId, revengeProvinceId: revenge ?? oldTerr?.revengeProvinceId, pressure: clamp(Math.max((oldTerr?.pressure ?? 0) * 0.8, desired.score, revenge ? 70 : 0), 0, 100), lastUpdated: state.turn };
-  const next: AIMemoryEntry = { rivalId: rival && rival.rival >= 35 ? rival.id : old.rivalId, rivalScore: clamp(Math.max((old.rivalScore ?? 0) * 0.72, rival?.rival ?? 0), 0, 100), partnerId: partner && partner.partner >= 45 ? partner.id : old.partnerId, partnerScore: clamp(Math.max((old.partnerScore ?? 0) * 0.76, partner?.partner ?? 0), 0, 100), watchId: watch && watch.watch >= 30 ? watch.id : old.watchId, watchScore: clamp(Math.max((old.watchScore ?? 0) * 0.78, watch?.watch ?? 0), 0, 100), territory: terr, incidents: (old.incidents ?? []).filter((incident) => state.turn - incident.turn <= 30).slice(-8), lastUpdated: state.turn };
+  const foreign = (id?: string) => id && state.provinces[id] && state.provinces[id].ownerId !== nation.id ? id : undefined;
+  const terr: AITerritoryMemory = {
+    coreProvinceId: bestCoreProvince(state, nation, index),
+    desiredProvinceId: desired.score >= 32 ? desired.id : foreign(oldTerr?.desiredProvinceId),
+    revengeProvinceId: foreign(oldTerr?.revengeProvinceId),
+    pressure: clamp(Math.max((oldTerr?.pressure ?? 0) * 0.8, desired.score)),
+    lastUpdated: state.turn,
+  };
+  const rivalScore = clamp(Math.max((old.rivalScore ?? 0) * 0.72, rival?.rival ?? 0));
+  const partnerScoreNow = clamp(Math.max((old.partnerScore ?? 0) * 0.76, partner?.partner ?? 0));
+  const watchScore = clamp(Math.max((old.watchScore ?? 0) * 0.78, watch?.watch ?? 0));
+  const next: AIMemoryEntry = {
+    rivalId: rival && rival.rival >= 35 ? rival.id
+      : rivalScore >= 20 && scored.some(row => row.id === old.rivalId) ? old.rivalId : undefined,
+    rivalScore,
+    partnerId: partner && partner.partner >= 45 ? partner.id
+      : partnerScoreNow >= 25 && scored.some(row => row.id === old.partnerId && Number.isFinite(row.partner)) ? old.partnerId : undefined,
+    partnerScore: partnerScoreNow,
+    watchId: watch && watch.watch >= 30 ? watch.id
+      : watchScore >= 15 && scored.some(row => row.id === old.watchId) ? old.watchId : undefined,
+    watchScore,
+    territory: terr,
+    incidents: old.incidents,
+    lastUpdated: state.turn,
+  };
   state.aiMemory[nation.id] = next; return next;
 }
 
-function chooseAITarget(state: GameState, nation: Nation, focus: AIFocusKind, index: StrategyIndex, memory?: AIMemoryEntry): string | undefined { const scored = scoreTargets(state, nation, index); if (scored.length === 0) return undefined; if ((focus === 'expansion' || focus === 'defense') && memory?.rivalId && state.nations[memory.rivalId] && !state.nations[memory.rivalId].defeated) return memory.rivalId; if ((focus === 'trade' || focus === 'research') && memory?.partnerId && state.nations[memory.partnerId] && !state.nations[memory.partnerId].defeated) return memory.partnerId; if (focus === 'trade' || focus === 'research') return scored.sort((a, b) => b.partner - a.partner)[0]?.id; if (focus === 'defense') return scored.sort((a, b) => b.watch - a.watch)[0]?.id; if (focus === 'expansion') return scored.sort((a, b) => b.rival - a.rival)[0]?.id; return scored.sort((a, b) => b.partner - a.partner)[0]?.id; }
-function decideAIFocus(state: GameState, nation: Nation, index: StrategyIndex, memory?: AIMemoryEntry): AIFocusKind { const owned = provincesOf(state, nation.id, index); const atWar = state.wars.some((w) => w.attackerId === nation.id || w.defenderId === nation.id); const avgUnrest = owned.length ? owned.reduce((s, p) => s + p.unrest + p.rebellionRisk * 0.6, 0) / owned.length : 0; const poor = nation.resources.gold < 60 || nation.resources.food < 80; if (poor || nation.government.stability < 35 || avgUnrest > 55) return 'recovery'; if (atWar || nation.warExhaustion > 45 || (memory?.watchScore ?? 0) > 70) return 'defense'; if (nation.character === 'commerce' || nation.character === 'maritime' || nation.government.type === 'merchant_republic' || (memory?.partnerScore ?? 0) > 75) return 'trade'; if (nation.character === 'scholarly' || nation.tech.admin + nation.tech.agri + nation.tech.mil + nation.tech.culture < 8) return 'research'; if (nation.character === 'militarism' || nation.character === 'expansionist' || armySize(nation) > Math.max(120, owned.length * 70) || (memory?.rivalScore ?? 0) > 65 || (memory?.territory?.pressure ?? 0) > 65) return 'expansion'; if (nation.tier === 'S' || nation.tier === 'A') return 'expansion'; return 'trade'; }
+function chooseAITarget(scored: Targets, focus: AIFocusKind, memory: AIMemoryEntry) {
+  if (focus === 'recovery') return undefined;
+  if (focus === 'trade' || focus === 'research') {
+    return scored.filter(row => Number.isFinite(row.partner)).sort((a, b) => b.partner - a.partner)[0]?.id;
+  }
+  const rivals = scored.filter(row => row.treaty !== 'alliance' && row.treaty !== 'trade' && row.treaty !== 'truce');
+  if (rivals.some(row => row.id === memory.rivalId)) return memory.rivalId;
+  if (focus === 'defense') return rivals.filter(row => row.watch >= 30).sort((a, b) => b.watch - a.watch)[0]?.id;
+  return rivals.sort((a, b) => b.rival - a.rival)[0]?.id;
+}
+
+function decideAIFocus(state: GameState, nation: Nation, index: StrategyIndex, memory: AIMemoryEntry): AIFocusKind {
+  const owned = provincesOf(state, nation.id, index);
+  const unrest = owned.reduce((sum, p) => sum + p.unrest + p.rebellionRisk * 0.6, 0) / Math.max(1, owned.length);
+  if (nation.resources.gold < 60 || nation.resources.food < 80 || nation.government.stability < 35 || unrest > 55) return 'recovery';
+  if (nation.atWar || nation.warExhaustion > 45 || memory.watchScore > 70) return 'defense';
+  const profile = nationalProfile(nation);
+  if (nation.character !== 'balanced') {
+    if (memory.partnerScore > 75 && profile.focus === 'defense') return 'trade';
+    return profile.focus;
+  }
+  if (nation.government.type === 'merchant_republic' || memory.partnerScore > 75) return 'trade';
+  if (nation.tech.admin + nation.tech.agri + nation.tech.mil + nation.tech.culture < 8) return 'research';
+  if (armySize(nation) > Math.max(120, owned.length * 70) || memory.rivalScore > 65 || (memory.territory?.pressure ?? 0) > 65) return 'expansion';
+  return nation.tier === 'S' || nation.tier === 'A' ? 'expansion' : 'trade';
+}
 function reinforceBorder(state: GameState, nation: Nation, index: StrategyIndex): void { const border = borderProvinces(state, nation.id, index)[0]; if (border) border.garrison = clamp(Math.round(border.garrison + 8), 0, 600); }
 function applyAIFocusEffect(state: GameState, nation: Nation, entry: AIStrategyEntry, index: StrategyIndex): void { const target = entry.targetId; const intensity = clamp(entry.intensity, 1, 6); if (entry.kind === 'recovery') { nation.government.stability = clamp(nation.government.stability + 1); nation.government.corruption = clamp(nation.government.corruption - 0.5); const troubled = [...provincesOf(state, nation.id, index)].sort((a, b) => (b.unrest + b.rebellionRisk) - (a.unrest + a.rebellionRisk))[0]; if (troubled) { troubled.unrest = clamp(troubled.unrest - 3); troubled.rebellionRisk = clamp(troubled.rebellionRisk - 2); } if (nation.tier === 'C' || nation.tier === 'D') nation.resources.gold += 4; return; } if (entry.kind === 'defense') { nation.warExhaustion = clamp(nation.warExhaustion - 1); reinforceBorder(state, nation, index); if (target) for (const r of bothRelations(state, nation.id, target, index)) r.threat = clamp(r.threat + intensity); return; } if (entry.kind === 'trade') { nation.resources.influence = clamp(nation.resources.influence + 2, 0, 9999); if (target) {
     const pair = bothRelations(state, nation.id, target, index);
@@ -135,8 +167,8 @@ function applyAIFocusEffect(state: GameState, nation: Nation, entry: AIStrategyE
       r.relation = clamp(r.relation + 2, -100, 100);
       r.trust = clamp(r.trust + 1);
     }
-    if (pair.length === 2 && pair.every((r) => r.treaty === 'none' && r.relation >= 55 && r.trust >= 45)) {
-      for (const r of pair) r.treaty = 'trade';
+    if (pair.length === 2 && pair.every((r) => r.treaty === 'none' && r.relation >= 55 && r.trust >= 45 && !treatyObjection(state, r.from, r.to))) {
+      establishTrade(pair);
     }
   } return; } if (entry.kind === 'research') { nation.resources.sciPt = clamp(nation.resources.sciPt + 4 + Math.floor(nation.tech.admin / 2), 0, 99999); nation.resources.influence = clamp(nation.resources.influence + 1, 0, 9999); if (target) for (const r of bothRelations(state, nation.id, target, index)) if (r.treaty !== 'war') r.trust = clamp(r.trust + 1); return; } nation.resources.supply = clamp(nation.resources.supply + 3, 0, 99999); reinforceBorder(state, nation, index); if (target) for (const r of bothRelations(state, nation.id, target, index)) if (r.treaty !== 'alliance' && r.treaty !== 'trade') { r.threat = clamp(r.threat + 2 + intensity); r.relation = clamp(r.relation - 1 - Math.floor(intensity / 3), -100, 100); } }
 function appendWorldEvent(state: GameState, text: string): void { if (!state.lastReport) return; const old = state.lastReport.worldEvents ?? []; if (old.includes(text)) return; state.lastReport = { ...state.lastReport, worldEvents: [...old, text].slice(-10) }; if (Array.isArray(state.history) && state.history.length > 0) { const last = state.history[state.history.length - 1]; if (last.turn === state.lastReport.turn) state.history[state.history.length - 1] = state.lastReport; } }
@@ -145,7 +177,12 @@ export function applyAIStrategy(state: GameState): GameState {
   const next = state; next.aiStrategyMeta = next.aiStrategyMeta ?? {}; next.aiMemory = next.aiMemory ?? {}; const messages: string[] = []; const index = buildStrategyIndex(next);
   for (const nation of Object.values(next.nations)) {
     if (nation.defeated || nation.id === playerId(next)) continue;
-    const before = next.aiMemory[nation.id]; const memory = updateAIMemory(next, nation, index); const focus = decideAIFocus(next, nation, index, memory); const current = next.aiStrategyMeta[nation.id]; const target = chooseAITarget(next, nation, focus, index, memory);
+    const before = next.aiMemory[nation.id];
+    const scored = scoreTargets(next, nation, index);
+    const memory = updateAIMemory(next, nation, index, scored);
+    const focus = decideAIFocus(next, nation, index, memory);
+    const current = next.aiStrategyMeta[nation.id];
+    const target = chooseAITarget(scored, focus, memory);
     const changed = !current || current.kind !== focus || current.targetId !== target; const intensity = changed ? 1 : clamp((current?.intensity ?? 1) + 1, 1, 6); const entry: AIStrategyEntry = { kind: focus, targetId: target, sinceTurn: changed ? next.turn : (current?.sinceTurn ?? next.turn), intensity };
     next.aiStrategyMeta[nation.id] = entry; applyAIFocusEffect(next, nation, entry, index);
     const relevant = isPlayerRelevant(next, nation.id, index);

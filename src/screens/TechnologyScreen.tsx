@@ -25,8 +25,9 @@ function toneForBranch(branch: Branch): 'danger' | 'warn' | 'good' | 'info' {
 }
 
 export default function TechnologyScreen() {
-  const { research, state } = useGameStore();
-  const player = useGameStore((s) => s.state.nations[s.state.playerNationId]);
+  const research = useGameStore(s => s.research);
+  const state = useGameStore(s => s.state);
+  const player = state.nations[state.playerNationId];
   const pid = state.playerNationId;
   const researching = player.tech.researchProgress;
   const researchingTech = researching ? TECH_BY_ID[researching.techId] : null;

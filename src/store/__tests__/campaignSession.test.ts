@@ -358,6 +358,63 @@ describe('campaign session changes', () => {
     expect(useGameStore.getState().state.nations.n02.isPlayer).toBe(true);
   });
 
+  it('keeps later choices projected across earlier replies', async () => {
+    const state = createInitialState();
+    const id = state.playerNationId;
+    state.pendingEvents = ['evt_famine', 'evt_drought'].map(eventId => ({ eventId, nationId: id }));
+    useSharedWorldSessionStore.getState().start(world, id, state);
+    const game = useGameStore.getState;
+    game().startSharedWorld(state, id, world.name);
+    const first = deferred<Awaited<ReturnType<typeof submitSharedWorldAction>>>();
+    const second = deferred<Awaited<ReturnType<typeof submitSharedWorldAction>>>();
+    vi.mocked(submitSharedWorldAction).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    expect(game().resolveEvent('evt_famine', 0)).toBe(true);
+    const one = game().state;
+    expect(game().resolveEvent('evt_drought', 0)).toBe(true);
+    const both = game().state;
+    first.resolve({ world: { ...world, revision: 2 }, state: one });
+    await vi.waitFor(() => expect(submitSharedWorldAction).toHaveBeenCalledTimes(2));
+    expect(useSharedWorldSessionStore.getState().session?.state.pendingEvents).toHaveLength(1);
+    second.resolve({ world: { ...world, revision: 3 }, state: both });
+    expect(game().state.pendingEvents).toEqual([]);
+    expect(game().state.nations[id].resources).toEqual(both.nations[id].resources);
+    await waitForSharedCommands();
+    expect(game().state.pendingEvents).toEqual([]);
+  });
+
+  it.each([true, false])('keeps a later order visible after rejection, recovery succeeds=%s', async refreshed => {
+    const second = deferred<Awaited<ReturnType<typeof submitSharedWorldAction>>>();
+    vi.mocked(submitSharedWorldAction).mockRejectedValueOnce(new Error('rejected')).mockReturnValueOnce(second.promise);
+    if (refreshed) vi.mocked(enterSharedWorld).mockResolvedValue({ world, state: createInitialState(), controls: [] });
+    else vi.mocked(enterSharedWorld).mockRejectedValue(new Error('offline'));
+    const game = useGameStore.getState;
+    game().setStrategyFocus('reform');
+    game().setStrategyFocus('military');
+    await vi.waitFor(() => expect(submitSharedWorldAction).toHaveBeenCalledTimes(2));
+    second.resolve({ world: { ...world, revision: 2 }, state: { ...createInitialState(), strategyFocus: 'military' } });
+    expect(game().state.strategyFocus).toBe('military');
+    expect(useSharedWorldSessionStore.getState().session?.state.strategyFocus ?? 'balance').toBe('balance');
+    await waitForSharedCommands();
+    expect(game().state.strategyFocus).toBe('military');
+  });
+
+  it.each([0, 1])('rebases queued actions only on same-year refresh, new turn=%i', async turn => {
+    const session = useSharedWorldSessionStore.getState().session!;
+    const held = deferred<void>();
+    const polling = enqueueSharedCommand(session, async () => {
+      await held.promise;
+      const state = useSharedWorldSessionStore.getState().update({ ...world, revision: 2, turn }, { ...createInitialState(), turn });
+      useGameStore.setState({ state: state! });
+    }, 'refresh');
+    vi.mocked(submitSharedWorldAction).mockResolvedValue({ world: { ...world, revision: 3 }, state: { ...createInitialState(), strategyFocus: 'reform' } });
+    useGameStore.getState().setStrategyFocus('reform');
+    held.resolve();
+    await polling;
+    expect(useGameStore.getState().state.strategyFocus ?? 'balance').toBe(turn ? 'balance' : 'reform');
+    await waitForSharedCommands();
+    expect(submitSharedWorldAction).toHaveBeenCalledTimes(turn ? 0 : 1);
+  });
+
   it('restores the last confirmed snapshot when an optimistic action and its refresh both fail', async () => {
     vi.mocked(submitSharedWorldAction).mockRejectedValue(new Error('offline'));
     vi.mocked(enterSharedWorld).mockRejectedValue(new Error('offline'));

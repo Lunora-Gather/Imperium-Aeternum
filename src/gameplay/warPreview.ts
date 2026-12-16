@@ -1,7 +1,7 @@
 // V41 战争预演摘要：把 warAssessment 评分转成玩家/AI 可直接阅读的宣战前判断。
 // 纯函数，不改 GameState；后续军事页和 AI 决策可复用。
 
-import type { WarAssessment, WarAssessmentTone } from './warAssessment';
+import type { WarAssessment, WarAssessmentTone } from '../engine/warAssessment';
 
 export interface WarPreviewLine {
   id: string;

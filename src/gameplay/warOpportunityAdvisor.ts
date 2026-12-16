@@ -4,7 +4,7 @@ import { warDeclarationBlocker } from '../engine/military';
 // 纯函数，不改 GameState；可被 Dashboard、军事页和路线图复用。
 
 import type { GameState, Province } from '../types/game';
-import { assessWar, type WarAssessment, type WarAssessmentTone } from './warAssessment';
+import { assessWar, type WarAssessment, type WarAssessmentTone } from '../engine/warAssessment';
 import { buildWarPreview, type WarPreview } from './warPreview';
 
 export interface WarOpportunityCandidate {

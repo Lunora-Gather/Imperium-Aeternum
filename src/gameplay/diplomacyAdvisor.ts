@@ -3,7 +3,7 @@
 
 import { clamp } from '../utils/math';
 import { relationsWithLivingPartners } from '../engine/init';
-import { tradeTreatyBlocker } from './actions/diplomacyActions';
+import { allianceBlocker, tradeTreatyBlocker } from './actions/diplomacyActions';
 import type { DiplomaticRelation, GameState, Nation } from '../types/game';
 
 export type DiplomacyAdvisorTone = 'good' | 'warn' | 'danger';
@@ -70,7 +70,7 @@ function candidateFor(state: GameState, rel: DiplomaticRelation, self: Nation): 
   if (rel.treaty === 'truce' && rel.truceTurns > 0) return { id: `truce-${rel.to}`, nationId: rel.to, nationName: other.name, title: `利用 ${other.name} 停战窗口`, body: `还有 ${rel.truceTurns} 回合停战，可趁机恢复财政、补给或改善关系。`, tone: 'warn', score: n(62 + rel.truceTurns), action: 'hold', tab: 'diplomacy' };
   const canImprove = self.resources.influence >= 20 && self.resources.adminPt >= 1;
   if (hostility >= 62) return { id: `threat-${rel.to}`, nationId: rel.to, nationName: other.name, title: `防范 ${other.name}`, body: `关系 ${n(rel.relation)}、威胁 ${n(rel.threat)}，应改善关系或准备边防。`, tone: 'danger', score: n(hostility), action: canImprove ? 'improve_relation' : 'prepare_defense', tab: canImprove ? 'diplomacy' : 'military' };
-  if ((rel.treaty === 'none' || rel.treaty === 'trade') && rel.relation >= 50 && self.resources.influence >= 50 && self.resources.adminPt >= 2) return { id: `alliance-${rel.to}`, nationId: rel.to, nationName: other.name, title: `争取 ${other.name} 同盟`, body: '关系和影响力已经接近同盟窗口，可用于形成安全纵深。', tone: 'good', score: n(opportunity + 18), action: 'seek_alliance', tab: 'diplomacy' };
+  if (!allianceBlocker(state, rel.to, self.id)) return { id: `alliance-${rel.to}`, nationId: rel.to, nationName: other.name, title: `争取 ${other.name} 同盟`, body: '关系和影响力已经接近同盟窗口，可用于形成安全纵深。', tone: 'good', score: n(opportunity + 18), action: 'seek_alliance', tab: 'diplomacy' };
   if (rel.treaty === 'none' && !tradeTreatyBlocker(state, rel.to, self.id)) return { id: `trade-${rel.to}`, nationId: rel.to, nationName: other.name, title: `建立 ${other.name} 贸易`, body: '关系尚可，贸易能提升长期收入并减少敌意。', tone: 'good', score: n(opportunity + 10), action: 'make_trade', tab: 'diplomacy' };
   if (rel.relation < 10 && canImprove) return { id: `improve-${rel.to}`, nationId: rel.to, nationName: other.name, title: `改善 ${other.name} 关系`, body: '投入影响力降低未来战争和外交孤立风险。', tone: 'warn', score: n(45 - rel.relation * 0.2 + rel.threat * 0.15), action: 'improve_relation', tab: 'diplomacy' };
   return null;

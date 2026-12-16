@@ -6,7 +6,10 @@ import { tradeTreatyBlocker } from '../gameplay/actions/diplomacyActions';
 import { Btn, Tag } from './ui';
 
 export default function TradeRoutesPanel() {
-  const { state, formTrade, embargoTradeRoute, establishTradeRoute } = useGameStore();
+  const state = useGameStore(s => s.state);
+  const formTrade = useGameStore(s => s.formTrade);
+  const embargoTradeRoute = useGameStore(s => s.embargoTradeRoute);
+  const establishTradeRoute = useGameStore(s => s.establishTradeRoute);
   const nation = state.nations[state.playerNationId];
   const { t } = useI18n();
   const offers = availableTradeRoutes(nation, state);

@@ -1,4 +1,5 @@
-import { operatingNet } from './gameplay/reportFinances';
+import { useAutoSaveAvailable } from './components/useAutoSaveAvailable';
+import { operatingNet } from './engine/reportFinances';
 // Imperium Aeternum — App shell
 // V23：主导航使用统一 NavigationTab 合约，避免各模块手写 tab 字符串漂移。
 import { Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
@@ -6,10 +7,8 @@ import { watchCampaignExit, useGameStore } from './store/gameStore';
 import { useSharedWorldSessionStore } from './store/sharedWorldSessionStore';
 import { playSfx, useSfxMute } from './utils/audio';
 import { preferredScrollBehavior } from './utils/motion';
-import { useDialogFocus } from './components/useDialogFocus';
 import { BUILD_MARK } from './buildInfo';
 import { lazyScreen, ScreenFallback } from './components/lazyScreen';
-import { getOnboardingStep, nextOnboardingIndex, onboardingProgress, prevOnboardingIndex } from './gameplay/onboarding';
 import { pushPageHistory, resolveBackTarget } from './gameplay/pageHistory';
 import {
   ALL_NAVIGATION_ITEMS,
@@ -58,6 +57,7 @@ const tabScreens = {
   chronicle: ChronicleScreen,
   save: lazyScreen(() => import('./screens/SaveLoadScreen')),
 };
+const OnboardingDialog = lazyScreen(() => import('./components/OnboardingDialog'));
 const EventModal = lazyScreen(() => import('./screens/EventModal'));
 const NoviceJourneyPanel = lazyScreen(() => import('./components/NoviceJourneyPanel'));
 const NoviceJourneyCompletion = lazyScreen(() => import('./components/NoviceJourneyCompletion'));
@@ -97,7 +97,6 @@ export default function App() {
   const [tabHistory, setTabHistory] = useState<Tab[]>([]);
   const [preReportTab, setPreReportTab] = useState<Tab>('dashboard');
   const [showHelp, setShowHelp] = useState(false);
-  const [tutorialStep, setTutorialStep] = useState(0);
   const [noviceJourney, setNoviceJourney] = useState<NoviceJourneyProgress>(loadNoviceJourney);
   const [noviceCollapsed, setNoviceCollapsed] = useState(false);
   const [showNoviceCompletion, setShowNoviceCompletion] = useState(false);
@@ -112,7 +111,13 @@ export default function App() {
     return 'night';
   });
 
-  const { state, nextTurn, scene, justProcessedTurn, clearTurnFlag, pendingTab, consumePendingTab, hasSave } = useGameStore();
+  const state = useGameStore(s => s.state);
+  const nextTurn = useGameStore(s => s.nextTurn);
+  const scene = useGameStore(s => s.scene);
+  const justProcessedTurn = useGameStore(s => s.justProcessedTurn);
+  const clearTurnFlag = useGameStore(s => s.clearTurnFlag);
+  const pendingTab = useGameStore(s => s.pendingTab);
+  const consumePendingTab = useGameStore(s => s.consumePendingTab);
   useEffect(watchAccountSession, []);
   const sessionId = useSharedWorldSessionStore((s) => s.session?.id);
   useEffect(() => {
@@ -133,7 +138,6 @@ export default function App() {
   const archived = !!sessionId && !!player?.defeated;
   const helpOpen = showHelp && scene === 'playing' && !!player && !archived;
   const closeHelp = () => setShowHelp(false);
-  const helpRef = useDialogFocus<HTMLDivElement>(closeHelp, helpOpen);
   const campaignEnded = !sessionId && !!state.victory.type;
   const pendingCount = campaignEnded ? 0 : state.pendingEvents.filter((p) => p.nationId === pid).length;
   const netIncome = state.lastReport
@@ -175,7 +179,6 @@ export default function App() {
 
   const dismissGuidance = useCallback(() => {
     setShowHelp(false);
-    setTutorialStep(0);
     const dismissed = { ...noviceJourney, status: 'dismissed' as const };
     setNoviceJourney(dismissed);
     persistNoviceJourney(dismissed);
@@ -188,7 +191,6 @@ export default function App() {
     persistNoviceJourney(started);
     setNoviceCollapsed(false);
     setShowHelp(false);
-    setTutorialStep(0);
     goToTab('dashboard');
     try { localStorage.setItem('ia-tutorial-done', '1'); } catch { /* ignore */ }
   }, [goToTab]);
@@ -197,15 +199,13 @@ export default function App() {
     try {
       if (!localStorage.getItem('ia-tutorial-done') && noviceJourney.status === 'active' && noviceJourney.completed.length === 0) {
         setShowHelp(true);
-        setTutorialStep(0);
       }
     } catch {
       setShowHelp(true);
-      setTutorialStep(0);
     }
   }, [noviceJourney.status, noviceJourney.completed.length]);
 
-  const localSaveAvailable = hasSave();
+  const localSaveAvailable = useAutoSaveAvailable();
   useEffect(() => {
     setNoviceJourney((current) => {
       const next = reconcileNoviceJourney(current, { turn: state.turn, currentTab: tab, hasLocalSave: localSaveAvailable });
@@ -345,17 +345,15 @@ export default function App() {
     </Suspense></ErrorBoundary>
   </main>;
 
-  const helpProgress = onboardingProgress(tutorialStep);
-  const helpStep = getOnboardingStep(tutorialStep);
   const noviceStep = getNextNoviceJourneyStep(noviceJourney);
   const noviceProgress = noviceJourneyProgress(noviceJourney);
-  const goHelpTab = () => {
+  const goHelpTab = (target: NavigationTab) => {
     if (noviceJourney.status !== 'active') {
       const started = createNoviceJourney();
       setNoviceJourney(started);
       persistNoviceJourney(started);
     }
-    if (isNavigationTab(helpStep.tab)) goToTab(helpStep.tab);
+    goToTab(target);
     setShowHelp(false);
   };
 
@@ -397,7 +395,7 @@ export default function App() {
               </div>
               <div className="ia-header-game-controls">
                 <HeaderIconButton icon={theme === 'night' ? '☾' : theme === 'day' ? '☀' : theme === 'bamboo' ? '筠' : '墨'} label={t('切换主题')} onClick={toggleTheme} tone="gold" />
-                <HeaderIconButton icon="?" label={t('新手帮助')} onClick={() => { setShowHelp(true); setTutorialStep(0); }} />
+                <HeaderIconButton icon="?" label={t('新手帮助')} onClick={() => setShowHelp(true)} />
                 <HeaderIconButton icon={sfxMute.muted ? '🔇' : '🔊'} label={t('音效开关')} onClick={sfxMute.toggle} />
                 <HeaderIconButton icon="↩" label={t('返回上一页')} onClick={goBackPage} disabled={!canGoBack} tone="back" />
                 <CampaignExitControl presentation="icon" />
@@ -508,25 +506,10 @@ export default function App() {
       </footer>
 
       {helpOpen && (
-        <div className="ia-modal-backdrop" onClick={closeHelp}>
-          <div ref={helpRef} className="ia-help-card" tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('第一次玩：六步上手')} onClick={(e) => e.stopPropagation()}>
-            <header className="ia-help-head">
-              <div className="ia-display ia-help-title">{t('✦ 第一次玩 · 第 {{current}} / {{total}} 步', { current: helpProgress.current, total: helpProgress.total })}</div>
-              <button type="button" className="ia-modal-close" onClick={closeHelp} aria-label={t('关闭')}>×</button>
-            </header>
-            <div className="ia-help-step-title" aria-live="polite" aria-atomic="true">{t(helpStep.title)}</div>
-            <div className="ia-help-step-body">{t(helpStep.body)}</div>
-            <div className="ia-dash-note" style={{ marginTop: 10 }}>
-              {t('推荐页面：{{page}}', { page: t(ALL_NAVIGATION_ITEMS.find((x) => x.id === helpStep.tab)?.label ?? helpStep.tab) })}{helpStep.shortcut ? t(' · 快捷键 {{shortcut}}', { shortcut: helpStep.shortcut }) : ''}
-            </div>
-            <div className="ia-help-actions ia-onboarding-actions">
-              <button className="ia-btn ia-btn--ghost" onClick={dismissGuidance}>{t('不再提示')}</button>
-              {tutorialStep > 0 && <button className="ia-btn" onClick={() => setTutorialStep((s) => prevOnboardingIndex(s))}>{t('上一步')}</button>}
-              <button className="ia-btn" onClick={goHelpTab}>{t(helpStep.cta)}</button>
-              {!helpProgress.done ? <button className="ia-btn ia-btn--primary" onClick={() => setTutorialStep((s) => nextOnboardingIndex(s))}>{t('下一步')}</button> : <button className="ia-btn ia-btn--primary" onClick={startNoviceJourney}>{t('开始实战引导')}</button>}
-            </div>
-          </div>
-        </div>
+        <Suspense fallback={<div className="ia-modal-backdrop" role="dialog" aria-busy="true" />}>
+          <OnboardingDialog closeHelp={closeHelp} dismissGuidance={dismissGuidance}
+            goHelpTab={goHelpTab} startNoviceJourney={startNoviceJourney} />
+        </Suspense>
       )}
     </div>
   );

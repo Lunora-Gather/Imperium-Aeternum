@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../init';
 import { declareWar, makePeace, settleWars, settleWarsPure, applySettleWarsResult } from '../military';
-import { establishTrade, formAlliance, breakTreaty } from '../diplomacy';
-import { decideAiWar } from '../../gameplay/aiWarDecision';
+import { breakTreaty } from '../diplomacy';
+import { formTradeAction, formAllianceAction } from '../../gameplay/actions';
+import { decideAiWar } from '../aiWarDecision';
 import { buildWarOpportunityAdvice } from '../../gameplay/warOpportunityAdvisor';
 import { processTurn } from '../turn';
 import { invariantErrors } from '../../gameplay/stateInvariants';
@@ -39,7 +40,12 @@ describe('AI peace settlement', () => {
     if (hasLand) rest[1].terrain = 'plain';
     const war = { id: 'cession', attackerId: 'n01', defenderId: defender.id, targetProvinceId: target.id, progress: 70, turns: 1, battleReports: [] };
     state.wars.push(war);
+    const choice = { nationId: defender.id, eventId: 'evt_plague' };
+    state.pendingEvents = [choice, { ...choice, nationId: war.attackerId }];
+    state.pendingEventOptions = { ...choice, options: [] };
     makePeace(state, war);
+    expect(state.pendingEvents.map(p => p.nationId)).toEqual(hasLand ? [defender.id, war.attackerId] : [war.attackerId]);
+    expect(!!state.pendingEventOptions).toBe(hasLand);
     expect(defender.defeated).toBe(!hasLand);
     if (hasLand) expect(defender.capital).toBe(rest[1].id);
     else expect(rest.every(p => p.ownerId === war.attackerId)).toBe(true);
@@ -157,7 +163,21 @@ it('treats an uncontested capture as a win and includes its final battle in the 
   const result = processTurn(state, { humanNationIds: Object.keys(state.nations), sharedWorld: true });
   expect(result.state.provinces[target.id].ownerId).toBe(attacker.id);
   expect(result.state.chronicle.some((c) => c.id === `peace_lose_${war.id}_1`)).toBe(false);
-  expect(result.report.warProgress).toEqual([expect.objectContaining({ target: target.name, outcome: 'advance' })]);
+  expect(result.report?.warProgress).toEqual([expect.objectContaining({ target: target.name, outcome: 'advance' })]);
+});
+
+it('does not announce a revolt in a province that changed hands during the year', () => {
+  const { state, attacker, defender, target } = borderWar();
+  Object.assign(target, { garrison: 0, unrest: 100 });
+  defender.government.stability = 32;
+  defender.army = [];
+  state.playerNationId = defender.id;
+  expect(declareWar(state, attacker.id, defender.id, target.id)).toBeTruthy();
+  const result = processTurn(state, { sharedWorld: true, humanNationIds: [attacker.id, defender.id] });
+  expect(result.state.provinces[target.id].ownerId).toBe(attacker.id);
+  expect(result.report?.nationId).toBe(defender.id);
+  expect(result.report?.warnings.some(w => w.includes('叛乱'))).toBe(false);
+  expect(result.report?.provinceChanges).toContainEqual(expect.objectContaining({ id: target.id, to: attacker.id }));
 });
 
 it('applies earlier casualties and exhaustion when one army fights twice in a year', () => {
@@ -223,8 +243,8 @@ it('reports a neighboring realm falling on the very turn its last border disappe
   expect(winner.some(c => c.title === `灭 ${defender.name}`)).toBe(true);
   expect(winner.some(c => c.title === '首战告捷')).toBe(true);
   expect(result.state.sharedChronicles![defender.id].some(c => c.title === '首战告捷')).toBe(false);
-  expect(result.report.worldEvents).toContain(`☠ ${defender.name} 灭亡`);
-  expect(result.state.history[result.state.history.length - 1].worldEvents).toEqual(result.report.worldEvents);
+  expect(result.report!.worldEvents).toContain(`☠ ${defender.name} 灭亡`);
+  expect(result.state.history[result.state.history.length - 1].worldEvents).toEqual(result.report!.worldEvents);
 });
 
 it('reports the closing battle from the defending player’s perspective after a full battle log', () => {
@@ -271,17 +291,15 @@ it('excludes a protected neighbor from the decision, advice and execution', () =
   expect(declareWar(state, attacker.id, defender.id, target.id)).toBeNull();
 });
 
-it('never cancels a war or an active truce through a different diplomatic order', () => {
+it.each(['war', 'truce'] as const)('never cancels an active %s through a different diplomatic order', treaty => {
   const { state, attacker, defender } = borderWar();
   attacker.resources.influence = 200;
   const pair = state.relations.filter((r) => [r.from, r.to].includes(attacker.id) && [r.from, r.to].includes(defender.id));
-  for (const treaty of ['war', 'truce'] as const) {
-    for (const r of pair) Object.assign(r, { treaty, truceTurns: treaty === 'truce' ? 5 : 0, relation: 80 });
-    expect(establishTrade(attacker, defender.id, state).ok).toBe(false);
-    expect(formAlliance(attacker, defender.id, state).ok).toBe(false);
-    breakTreaty(attacker, defender.id, state);
-    expect(pair.map((r) => r.treaty)).toEqual([treaty, treaty]);
-  }
+  for (const r of pair) Object.assign(r, { treaty, truceTurns: treaty === 'truce' ? 5 : 0, relation: 80 });
+  breakTreaty(attacker, defender.id, state);
+  expect(formTradeAction(state, defender.id).ok).toBe(false);
+  expect(formAllianceAction(state, defender.id).ok).toBe(false);
+  expect(pair.map((r) => r.treaty)).toEqual([treaty, treaty]);
   expect(attacker.resources.influence).toBe(200);
 });
 

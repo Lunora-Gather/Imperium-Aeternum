@@ -4,20 +4,18 @@ import { createInitialState, createWorldState } from '../../engine/init';
 import { settleEconomyPure } from '../../engine/economy';
 import { hasActiveNonAggressionAccord } from '../../engine/summits';
 import { operatingRoutes, tradeOffers } from '../../engine/tradeNetwork';
-import { findScenario, SCENARIOS, type ScenarioId } from '../../store/scenarioCatalog';
+import { findScenario, SCENARIOS, type ScenarioId } from '../../data/scenarios';
 import { migrate, recoverMigratedSave } from '../../store/persistence';
 import { SAVE_VERSION, type GameState } from '../../types/game';
 import { developProvinceAction, espionageAction, embargoTradeRouteAction, establishTradeRouteAction, formTradeAction } from '../actions';
-import { openScenarioCouncil, offerGrainBudget } from '../campaignDecisions';
+import { createScenarioState } from '../createScenarioState';
+import { offerGrainBudget } from '../campaignDecisions';
 import { RENEWAL_EVENT } from '../borderPact';
 import { resolvePendingEventChoice } from '../pendingEventResolution';
 import { advanceTurnPipeline, prepareGameState } from '../turnPipeline';
 
 function start(id: ScenarioId, player: string, seed = 9104) {
-  const state = createWorldState(seed, player, findScenario(id).regionFilter);
-  state.scenarioId = id;
-  openScenarioCouncil(state);
-  return prepareGameState(state);
+  return prepareGameState(createScenarioState(findScenario(id), seed, player));
 }
 
 function reload(state: GameState) {

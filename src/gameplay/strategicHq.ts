@@ -1,5 +1,5 @@
 import { clamp } from '../utils/math';
-import { operatingNet } from './reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 // V40 帝国总参：把行动计划升级成本年首要目标、风险、信心和预计影响。
 // 纯函数，不改 GameState；供 Dashboard 2.0 首页总参卡片消费。
 

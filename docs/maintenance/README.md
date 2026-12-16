@@ -44,7 +44,10 @@ GameStore.nextTurn
 | `src/gameplay/pendingEventResolution.ts` | 待决事件原子化结算 |
 | `src/gameplay/turnCausality.ts` | 年报财政、社会、国策、事件与 AI 变化因果链 |
 | `src/store/gameStore.ts` | Zustand 薄适配层、场景切换、存读档和管线调用 |
-| `src/store/scenarioCatalog.ts` | 剧本类型、目录和随机区域配置 |
+| `src/data/scenarios.ts` | 剧本类型、地图、开局配置与可选国家 |
+| `src/gameplay/createScenarioState.ts` | 根据配置创建新局，读档时跳过 |
+| `src/gameplay/playerCommands.ts` | 单机与共享版图的命令名、类别、参数与执行函数 |
+| `src/store/commandDispatch.ts` | 本地提交、共享操作排队、确认和失败恢复 |
 | `src/store/persistence.ts` | 存档迁移、规范化和瘦身 |
 | `src/i18n/index.ts` | 全局语言状态、基础词典、延迟词典注册和繁体字符回退 |
 | `src/i18n/scoped.ts` | 懒页面精确／模式／片段翻译，不得被引擎层导入 |
@@ -74,6 +77,7 @@ npm run typecheck
 npm run test:invariants
 npm run simulate:stability
 npm run simulate:benchmark
+npm run simulate:profile
 npm run check:bundle
 npm test
 npm run validate
@@ -83,6 +87,8 @@ npm run rc:check
 `rc:check` 是合并与发布前的最终门禁，包含完整测试而非测试子集。
 `test:e2e` 使用后台无窗口 WebKit 执行开局、首回合、存读档和窄屏布局检查。发布流程在远程 Mac 上运行 `npm run test:e2e:safari -- --preview`，通过 Pages 项目路径用原生 Safari 验证本次构建产物。
 `simulate:benchmark` 将同一规模下 5 局的逐回合耗时合并，输出 min、p50、p95、max、avg 和最慢回合的位置。计时包含回合结算和待决事件处理。每局单独保留结局与体检结果。
+`simulate:profile` 在每种规模运行 50 回合。用 `npm run simulate:stability -- 60 --samples=2 --profile` 可指定样本数和回合数。`choices` 包含玩家事件链，`events` 只包含回合内的事件准备与抽取。各阶段 P95 可能来自不同回合，判断预算应使用 `perTurnMs.p95`。
+
 `simulate:long` 对经典、区域和完整世界分别执行 60 回合、2 样本的长局体检，并输出赤字、缺粮、压力密度和厌战指标；它不能替代真人体验记录。
 `check:bundle` 对入口块、App 块、最大 JS、JS 总量和 CSS 总量设置预算；`rc:check` 会在生产构建后自动执行。
 `verify:production` 检查公开站点的入口、版本和布局。部署工作流还会把上传前逐文件计算的 SHA-256 摘要传给此检查，核对线上首页、404 页面和所有静态资源，包括按需加载的游戏页面。

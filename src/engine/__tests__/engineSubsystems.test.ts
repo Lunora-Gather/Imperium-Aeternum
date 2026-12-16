@@ -5,12 +5,12 @@ import { computeBuildingYields, settleEconomy, settleEconomyPure } from '../econ
 import { settlePolitics, settlePoliticsPure, changeGovernment, enactPolicy } from '../politics';
 import { settleTechnology, settleTechnologyPure, startResearch } from '../technology';
 import { settleCultureReligion, settleCultureReligionPure } from '../culture';
-import { settleDiplomacy, settleDiplomacyPure, improveRelation, establishTrade, espionage, formAlliance } from '../diplomacy';
+import { settleDiplomacy, settleDiplomacyPure } from '../diplomacy';
 import { applySettleWarsResult, declareWar, makePeace, recruit, moveArmy, settleWars, settleWarsPure } from '../military';
 import { draftFromPopulation, settlePopulation, settlePopulationPure } from '../population';
 import { checkTrigger, rollEvents, applyEffect, applyEffectPure, recordEvent, recordEventPure } from '../events';
 import { ageRulers, ageRulersPure } from '../dynasty';
-import { lawPerTurnEffects, lawPerTurnEffectsPure } from '../politics';
+import { annualLawModifiers } from '../politics';
 import { collectWorldEvents } from '../turnIntel';
 import { processTurn } from '../turn';
 import { PLAYER_ID } from '../../data/nations';
@@ -191,71 +191,6 @@ describe('C3 military 针对性', () => {
     makePeace(state, war);
     const army = defender.army.find((a) => a.id === 'orphan');
     if (army) expect(army.location).not.toBe(target.id);  // 已撤退
-  });
-});
-
-describe('C3 diplomacy 针对性', () => {
-  it('改善关系 +5', () => {
-    const state = createInitialState();
-    const aiNations = Object.values(state.nations).filter((n) => !n.isPlayer);
-    const target = aiNations[0].id;
-    const player = state.nations[PLAYER_ID];
-    const r = improveRelation(player, target, state);
-    expect(r.ok).toBe(true);
-  });
-
-  it('贸易协定建立后 treaty=trade', () => {
-    const state = createInitialState();
-    const aiNations = Object.values(state.nations).filter((n) => !n.isPlayer);
-    const target = aiNations[0].id;
-    const player = state.nations[PLAYER_ID];
-    const r = establishTrade(player, target, state);
-    if (r.ok) {
-      const rel = state.relations.find((rr) => rr.from === PLAYER_ID && rr.to === target);
-      expect(rel?.treaty).toBe('trade');
-    }
-  });
-});
-
-// C3 补充：diplomacy 3 + economy 2 + politics 2 + military 2 + population 3 + events 3 = 15
-describe('C3 diplomacy 补充', () => {
-  it('间谍 steal_tech 成功率受效率影响', () => {
-    const state = createInitialState();
-    const aiNations = Object.values(state.nations).filter((n) => !n.isPlayer);
-    const target = aiNations[0];
-    const player = state.nations[PLAYER_ID];
-    player.resources.influence = 100;  // 高影响力提高成功率
-    target.government.efficiency = 10;  // 低效率降低抵抗
-    const r = espionage(player, target.id, state, 'steal_tech');
-    // 不验证成败（随机），只验证不抛异常 + 返回结构正确
-    expect(typeof r.ok).toBe('boolean');
-  });
-
-  it('结盟需关系 ≥50 + 影响力 ≥50', () => {
-    const state = createInitialState();
-    const aiNations = Object.values(state.nations).filter((n) => !n.isPlayer);
-    const target = aiNations[0].id;
-    const player = state.nations[PLAYER_ID];
-    player.resources.influence = 60;
-    // 先改善关系到 ≥50
-    let rel = state.relations.find((rr) => rr.from === PLAYER_ID && rr.to === target);
-    if (!rel) { state.relations.push({ from: PLAYER_ID, to: target, relation: 60, trust: 50, treaty: 'none', threat: 0, tradeDep: 0, truceTurns: 0 }); rel = state.relations[state.relations.length - 1]; }
-    else rel.relation = 60;
-    const r = formAlliance(player, target, state);
-    expect(r.ok).toBe(true);
-    const rel2 = state.relations.find((rr) => rr.from === PLAYER_ID && rr.to === target);
-    expect(rel2?.treaty).toBe('alliance');
-  });
-
-  it('影响力不足时外交行动失败', () => {
-    const state = createInitialState();
-    const aiNations = Object.values(state.nations).filter((n) => !n.isPlayer);
-    const target = aiNations[0].id;
-    const player = state.nations[PLAYER_ID];
-    player.resources.influence = 5;  // 远低于改善关系需 20
-    const r = improveRelation(player, target, state);
-    expect(r.ok).toBe(false);
-    expect(r.reason).toContain('影响力');
   });
 });
 
@@ -600,7 +535,7 @@ describe('C1 settleCultureReligionPure 纯函数对照', () => {
       expect(p.loyalty).toBeCloseTo(f.loyalty, 0);
       expect(p.rebellionRisk).toBeCloseTo(f.rebellionRisk, 0);
     });
-    expect(pure.rebellionTriggered).toEqual(p1 ? [] : []);  // 初始态通常无叛乱
+    expect(Object.keys(pure.provFinal)).toHaveLength(provs1.length);
   });
 
   it('settleCultureReligionPure 不 mutate nation/provinces', () => {
@@ -799,29 +734,22 @@ describe('C1 ageRulersPure 纯函数对照', () => {
   });
 });
 
-// C1: lawPerTurnEffectsPure 纯函数对照测试
-describe('C1 lawPerTurnEffectsPure 纯函数对照', () => {
-  it('prov finals 与 lawPerTurnEffects mutate 后一致（无法律时空 finals）', () => {
-    const state1 = createInitialState();
-    const state2 = createInitialState();
-    const p1 = state1.nations[PLAYER_ID];
-    const p2 = state2.nations[PLAYER_ID];
-    const provs1 = Object.values(state1.provinces).filter((p) => p.ownerId === PLAYER_ID);
-    const provs2 = Object.values(state2.provinces).filter((p) => p.ownerId === PLAYER_ID);
-    // 无法律 → 无变化
-    lawPerTurnEffects(p1, provs1);
-    const pure = lawPerTurnEffectsPure(p2, provs2);
-    expect(Object.keys(pure).length).toBe(0);
-    provs1.forEach((p, i) => expect(p.unrest).toBe(provs2[i].unrest));
+describe('annual law inputs', () => {
+  it('does not change unrest without laws', () => {
+    const state = createInitialState();
+    const player = state.nations[PLAYER_ID];
+    const before = provincesOf(PLAYER_ID, state.provinces).map(p => p.unrest);
+    expect(annualLawModifiers(player)).toEqual({ unrestReduction: 0, rebellionReduction: 0 });
+    settleCultureReligion(player, state);
+    expect(provincesOf(PLAYER_ID, state.provinces).map(p => p.unrest)).toEqual(before);
   });
 
-  it('lawPerTurnEffectsPure 不 mutate provs', () => {
-    const state = createInitialState();
-    const p = state.nations[PLAYER_ID];
-    const provs = Object.values(state.provinces).filter((pp) => pp.ownerId === PLAYER_ID);
-    const before = JSON.stringify(provs.map((p) => ({ id: p.id, unrest: p.unrest, rebellionRisk: p.rebellionRisk })));
-    lawPerTurnEffectsPure(p, provs);
-    expect(JSON.stringify(provs.map((p) => ({ id: p.id, unrest: p.unrest, rebellionRisk: p.rebellionRisk })))).toBe(before);
+  it('reads modifiers without changing the active law records', () => {
+    const player = createInitialState().nations[PLAYER_ID];
+    player.activeLaws.push({ lawId: 'law_prison_reform', enactedTurn: 1 });
+    const before = structuredClone(player);
+    expect(annualLawModifiers(player).rebellionReduction).toBe(-1);
+    expect(player).toEqual(before);
   });
 });
 

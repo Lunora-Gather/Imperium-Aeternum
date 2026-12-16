@@ -62,7 +62,7 @@ function WorldDetail({ world, controls, userId, busyNationId, loading, onBack, o
   const canEnter = mineCount > 0 && open;
   return <>
     <div className="ia-world-detail-head"><button className="ia-btn ia-btn--ghost" onClick={onBack}>{t('← 版图列表')}</button><div><strong>{world.name}</strong><span>{t('第 {{year}} 年 · 修订 {{revision}}', { year: world.turn + 1, revision: world.revision })}</span></div><Tag text={t('我控制 {{mine}}/{{max}}', { mine: mineCount, max: world.tickPolicy.maxNationsPerUser })} tone="info" /></div>
-    <div className="ia-world-rule-strip"><span>{t('有人在线才推进')}</span><span>{t('离线国家保守托管')}</span><span>{t('AI 国家持续发展')}</span><span>{t('统一年度结算')}</span></div>
+    <div className="ia-world-rule-strip"><span>{t('全员准备即结算')}</span><span>{t('离线保留待决事件')}</span><span>{t('AI 国家持续发展')}</span><span>{t('统一年度结算')}</span></div>
     <section className={`ia-world-start-card ${canEnter ? 'is-ready' : ''}`} aria-live="polite">
       <div className="ia-world-start-steps"><span className={mineCount > 0 ? 'is-done' : 'is-current'}><b>1</b>{t('认领国家')}</span><i>→</i><span className={world.snapshotFileId ? 'is-done' : mineCount > 0 ? 'is-current' : ''}><b>2</b>{t('版图初始化')}</span><i>→</i><span className={world.snapshotFileId && canEnter ? 'is-current' : ''}><b>3</b>{t('进入治理')}</span></div>
       <div><strong>{t(mineCount === 0 ? '先选择一个可认领国家' : world.snapshotFileId ? '共享纪元已经可以进入' : '国家已认领，可以创建首个权威世界快照')}</strong><p>{t(mineCount === 0 ? '认领后控制权会绑定账号；其他玩家不能重复选择。' : world.snapshotFileId ? '进入后行动会先由服务器校验，再写入统一世界状态。' : '首次进入会初始化整张版图；之后所有玩家读取同一个纪元，不会各玩各的。')}</p></div>
@@ -74,7 +74,7 @@ function WorldDetail({ world, controls, userId, busyNationId, loading, onBack, o
       const available = !control.unavailable && (control.status === 'available' || !control.controllerUserId);
       return <article key={control.id} className={`ia-world-nation ${isMine ? 'is-mine' : available ? 'is-open' : 'is-taken'}`}>
         <div><strong>{control.nationName}</strong><Tag text={t(control.unavailable === 'missing' ? '国家资料缺失' : control.unavailable ? '国家已覆亡' : isMine ? '由我控制' : available ? '可认领' : '已有统治者')} tone={isMine ? 'gold' : available ? 'good' : 'info'} /></div>
-        {!control.unavailable && <p>{t(isMine ? '离线时由保守 AI 托管，不会停止发展。' : available ? '认领后可与账号下其他国家自由切换。' : '不可重复选择；对方释放或租约到期后重新开放。')}</p>}
+        {!control.unavailable && <p>{t(isMine ? '离线时国家照常结算，待决事件留待你处理。' : available ? '认领后可与账号下其他国家自由切换。' : '不可重复选择；对方释放或租约到期后重新开放。')}</p>}
         {isMine ? <span className="ia-world-nation-actions">{control.unavailable !== 'missing' && <Btn label={t(control.unavailable ? '查看记录' : '以此国进入')} variant="primary" disabled={loading || !open} onClick={() => onEnter(control.nationId)} />}<Btn label={t(busyNationId === control.nationId ? '处理中…' : '释放控制')} warn disabled={busyNationId !== null || loading} onClick={() => onRelease(control.nationId)} /></span> : available ? <Btn label={t(mineCount >= world.tickPolicy.maxNationsPerUser ? '已达本版图上限' : busyNationId === control.nationId ? '认领中…' : '认领国家')} variant="primary" disabled={busyNationId !== null || mineCount >= world.tickPolicy.maxNationsPerUser} onClick={() => onClaim(control.nationId)} /> : null}
       </article>;
     })}</div>

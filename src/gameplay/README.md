@@ -7,6 +7,6 @@
 - `turn*.ts`、`preTurnCouncil.ts`、`commandExecutionPlan.ts`：回合前后编排与展示模型。
 - `onboarding*.ts`、`noviceJourney.ts`、`launch*.ts`：新手与开局体验。
 - `state*.ts`、`saveRecovery.ts`：跨层状态卫生、断言与恢复。
-- `war*.ts`、`aiWar*.ts`：玩家战争预览与 AI 战争动作适配。
+- `war*.ts` 提供玩家战争预览。战争评估、AI 决策、国策结算与年度收支口径由 `engine/` 统一提供。
 
 当前先维持文件名可搜索和低迁移成本。只有当某一子领域继续增长且拥有稳定边界时，才整体迁入子目录，避免为分类而制造大量路径改动。

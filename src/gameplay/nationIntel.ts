@@ -60,7 +60,7 @@ function topAxes(t: NationalTendency, count = 3): { axis: StyleAxis; value: numb
   return (Object.entries(t) as [StyleAxis, number][]).sort((a, b) => b[1] - a[1]).slice(0, count).map(([axis, value]) => ({ axis, value }));
 }
 
-function archetypeFrom(axis: StyleAxis, character: NationalCharacterId): string {
+function archetypeFrom(axis: NationalCharacterId, character: NationalCharacterId): string {
   if (character !== 'balanced' && NATIONAL_CHARACTERS[character]) return NATIONAL_CHARACTERS[character].name;
   if (axis === 'militarism' || axis === 'expansionist') return '边境强权';
   if (axis === 'commerce' || axis === 'maritime' || axis === 'mercantilist') return '贸易国家';
@@ -75,7 +75,7 @@ export function buildNationStyleProfile(state: GameState, nationId: string): Nat
   const n = state.nations[nationId];
   if (!n) return { nationId, label: '未知国家', archetype: '未知', summary: '缺少国家资料。', tags: [], strengths: [], vulnerabilities: [], suggestedApproach: '先观察其外交关系和边境态势。' };
   const axes = topAxes(n.tendency, 4);
-  const primary = axes[0]?.axis ?? 'centralization';
+  const primary = axes[0]?.value >= 20 ? axes[0].axis : n.character;
   const def = NATIONAL_CHARACTERS[n.character] ?? NATIONAL_CHARACTERS.balanced;
   const tags = [
     { text: def.name, tone: n.character === 'balanced' ? 'info' : axisTone(n.character as StyleAxis) },
@@ -83,9 +83,9 @@ export function buildNationStyleProfile(state: GameState, nationId: string): Nat
   ];
   const strengths: string[] = [];
   const vulnerabilities: string[] = [];
-  if (n.tendency.militarism >= 45 || n.tendency.expansionist >= 45) strengths.push('战争动员和边境施压更积极');
-  if (n.tendency.commerce >= 45 || n.tendency.maritime >= 45 || n.tendency.mercantilist >= 45) strengths.push('贸易和金钱循环更强');
-  if (n.tendency.technocracy >= 45 || n.tendency.scholarly >= 45) strengths.push('科研与长期效率更高');
+  if (['militarism', 'expansionist'].includes(n.character) || n.tendency.militarism >= 45 || n.tendency.expansionist >= 45) strengths.push('战争动员和边境施压更积极');
+  if (['commerce', 'maritime', 'mercantilist'].includes(n.character) || n.tendency.commerce >= 45 || n.tendency.maritime >= 45 || n.tendency.mercantilist >= 45) strengths.push('贸易和金钱循环更强');
+  if (['technocracy', 'scholarly'].includes(n.character) || n.tendency.technocracy >= 45 || n.tendency.scholarly >= 45) strengths.push('科研与长期效率更高');
   if (n.tendency.centralization >= 45 || n.tendency.authoritarian >= 45) strengths.push('行政控制和短期稳定能力强');
   if (n.government.corruption >= 55) vulnerabilities.push('腐败偏高，长期效率会被拖累');
   if (n.government.stability < 45) vulnerabilities.push('安定不足，容易转向修复或防御');

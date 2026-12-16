@@ -1,5 +1,7 @@
+import { PledgeProgress } from '../components/PledgeProgress';
+import { useAutoSaveAvailable } from '../components/useAutoSaveAvailable';
 import { EconomicReturnsSummary } from '../components/EconomicReturnsSummary';
-import { operatingNet } from '../gameplay/reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 // Dashboard v40 — 帝国总参 + 路线图 + 胜利路线焦点 + 情境式提示 + 作战会议 + 史册摘要
 import { useMemo } from 'react';
 import { useGameStore } from '../store/gameStore';
@@ -86,9 +88,17 @@ function TurnBriefPanel({ council, preview, items, jumpToTab }: { council: PreTu
   const visible = council.blockers.length > 0
     ? council.blockers.map((item) => ({ id: item.id, label: item.title, desc: item.body, tab: item.tab, tone: item.tone }))
     : items.slice(0, 3);
-  return <section className="ia-dash-section" style={{ borderColor: toneBorder(council.tone) }}>
-    <header><div><small>Turn Brief</small><h3>{t('本回合简报')}</h3></div><div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}><Tag text={t(council.title)} tone={tagTone(council.tone)} /><Tag text={t(`把握 ${council.confidence}`)} tone={tagTone(council.tone)} /></div></header>
-    <div className="ia-goal-line" style={{ marginBottom: 8 }}><div><span>{t(council.title)}</span><strong>{council.progress}/100</strong></div><i role="progressbar" aria-label={t('回合准备度')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={council.progress}><b style={{ width: `${council.progress}%` }} /></i><em>{t(council.verdict)}</em></div>
+  return <section className="ia-dash-section">
+    <header>
+      <h3>{t('本回合简报')}</h3>
+      <Tag text={t(`把握 ${council.confidence}`)} tone={tagTone(council.tone)} />
+    </header>
+    <div className="ia-goal-line">
+      <div><span>{t('回合准备度')}</span><strong>{council.progress}/100</strong></div>
+      <i role="progressbar" aria-label={t('回合准备度')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={council.progress}>
+        <b style={{ width: `${council.progress}%` }} />
+      </i>
+    </div>
     <div className="ia-action-list">{visible.length === 0 ? <div className="ia-risk-empty">{t('没有待处理事项，可以结束本年。')}</div> : visible.map((item, index) => <button key={item.id} className={`tone-${item.tone === 'danger' ? 'danger' : item.tone === 'warn' ? 'warn' : 'normal'}`} onClick={() => jumpToTab(item.tab)}><b>{t(index === 0 ? `首要：${item.label}` : `可选：${item.label}`)}</b><span>{t(item.desc)}</span></button>)}</div>
     <div className="ia-turn-brief-signals">{preview.signals.map((signal) => <Tag key={signal.id} text={`${t(signal.label)} ${t(signal.value)}`} tone={tagTone(signal.tone)} />)}</div>
     <div className="ia-dash-note" style={{ marginTop: 8 }}>{t('预演：')}{t(preview.summary)} · {t(preview.saveAdvice.title)}</div>
@@ -130,10 +140,19 @@ function ChronicleDigestPanel({ digest }: { digest: ChronicleDigest }) {
 }
 
 export default function Dashboard() {
-  const { state, nextTurn, continueLegacy, save, load, hasSave, backToMenu, jumpToTab, setStrategyFocus } = useGameStore();
-  const { session: sharedSession, voting } = useSharedWorldSessionStore();
-  const pid = useGameStore((s) => s.state.playerNationId);
-  const player = useGameStore((s) => s.state.nations[pid]);
+  const state = useGameStore(s => s.state);
+  const nextTurn = useGameStore(s => s.nextTurn);
+  const continueLegacy = useGameStore(s => s.continueLegacy);
+  const save = useGameStore(s => s.save);
+  const load = useGameStore(s => s.load);
+  const backToMenu = useGameStore(s => s.backToMenu);
+  const jumpToTab = useGameStore(s => s.jumpToTab);
+  const setStrategyFocus = useGameStore(s => s.setStrategyFocus);
+  const localSaveAvailable = useAutoSaveAvailable();
+  const sharedSession = useSharedWorldSessionStore(s => s.session);
+  const voting = useSharedWorldSessionStore(s => s.voting);
+  const pid = state.playerNationId;
+  const player = state.nations[pid];
   if (!player) return <Panel title={t('国政总览')}><p className="dim">{t('玩家国家缺失，请读档或开始新局。')}</p></Panel>;
 
   const provs = provincesOf(pid, state.provinces);
@@ -195,9 +214,10 @@ export default function Dashboard() {
   const won = ending?.startsWith('win') ?? false;
 
   return <div className="ia-dashboard">
-    <section className="ia-dash-hero" style={{ borderColor: toneBorder(council.tone) }}>
+    <section className="ia-dash-hero" style={{
+      borderColor: council.tone === 'danger' || council.tone === 'warn' ? toneBorder(council.tone) : undefined,
+    }}>
       <div className="ia-dash-hero-main">
-        <small>Overview</small>
         <h2 className="ia-display">{t('国政总览')}</h2>
         <p>{t(council.verdict)}</p>
         <div className="ia-dash-hero-tags">
@@ -211,16 +231,17 @@ export default function Dashboard() {
       </div>
       <div className="ia-dash-command-actions">
         <CampaignExitControl presentation="dashboard" />
-        {!sharedSession && <Btn label={t('读档')} variant="ghost" onClick={() => load()} disabled={!hasSave()} />}
+        {!sharedSession && <Btn label={t('读档')} variant="ghost" onClick={() => load()} disabled={!localSaveAvailable} />}
         {!sharedSession && <Btn label={t('存档')} variant="ghost" onClick={() => save()} />}
         <Btn label={t(turnLabel)} variant="primary" onClick={() => nextTurn()} disabled={submitting || (!sharedSession && !!ending) || hasPendingEventBlocker} title={t(hasPendingEventBlocker ? '先处理待决事件' : sharedSession ? '提交后等待同版图统治者统一结算' : council.title)} />
         {sharedSession?.ready && !submitting && <p className="ia-shared-turn-status" role="status">
           {t(readyProgress ? `已准备，等待其他统治者（${readyProgress.ready}/${readyProgress.required}）` : '已准备，等待其他统治者')}
         </p>}
       </div>
+      {!sharedSession && !ending && state.publicPledge && <PledgeProgress state={state} openEconomy={() => jumpToTab('economy')} />}
     </section>
     <div className="ia-dash-overview-strip">
-      <Metric label={t('国库')} value={n(player.resources.gold)} tone={player.resources.gold < 0 ? 'danger' : 'gold'} hint={treasuryChange == null ? '—' : `${treasuryChange >= 0 ? '+' : ''}${n(treasuryChange)}/${t('年')}`} />
+      <Metric label={t('国库')} value={n(player.resources.gold)} tone={player.resources.gold < 0 ? 'danger' : 'gold'} hint={treasuryChange == null ? undefined : `${treasuryChange >= 0 ? '+' : ''}${n(treasuryChange)}/${t('年')}`} />
       <Metric label={t('粮储')} value={n(player.resources.food)} tone={player.resources.food < 0 ? 'danger' : 'good'} />
       <Metric label={t('人口')} value={n(totalPop)} />
       <Metric label={t('疆土')} value={t(`${provs.length} 省`)} />

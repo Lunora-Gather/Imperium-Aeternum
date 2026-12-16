@@ -1,7 +1,7 @@
 // 剧本选择页 v35 — 开局大厅：玩法速查手册 + 难度挑战阶梯 + 存档健康继续
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
-import { SCENARIOS, type ScenarioId } from '../store/scenarioCatalog';
+import { SCENARIOS, type ScenarioId } from '../data/scenarios';
 import type { SaveRecoveryPreview } from '../gameplay/saveRecovery';
 import { SAVE_VERSION } from '../store/persistence';
 import { useSavePreviews } from '../components/useSavePreviews';
@@ -29,8 +29,11 @@ type Theme = typeof THEMES[number]['id'];
 interface ThemeControls { theme: Theme; applyTheme: (next: Theme) => void }
 
 export default function ScenarioSelect({ theme, applyTheme }: ThemeControls) {
-  const { t } = useI18n();
-  const { startScenario, loadFromSlot, log, logMsg } = useGameStore();
+  const { t, locale } = useI18n();
+  const startScenario = useGameStore(s => s.startScenario);
+  const loadFromSlot = useGameStore(s => s.loadFromSlot);
+  const log = useGameStore(s => s.log);
+  const logMsg = useGameStore(s => s.logMsg);
   const [selected, setSelected] = useState<ScenarioId | null>(null);
   const [pickedNation, setPickedNation] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -134,10 +137,12 @@ export default function ScenarioSelect({ theme, applyTheme }: ThemeControls) {
       </AccountButton>{preferences}</div></div>
     <header className="ia-launch-hero">
       <div className="ia-launch-copy">
-        <div className="ia-up ia-menu-kicker">Grand Strategy Chronicle</div>
         <h1 className="ia-display">Imperium Aeternum</h1>
-        <p className="ia-display ia-up">{t('永恒帝国')}</p>
-        <div className="ia-menu-subtitle">{t('治理一个国家数百年。扩张越快，崩溃越早。真正的胜利是建立一个能长期运转的国家机器。')}</div>
+        {locale !== 'en' && <p className="ia-display">{t('永恒帝国')}</p>}
+        <div className="ia-menu-subtitle">
+          <span>{t('治理一个国家数百年。扩张越快，崩溃越早。')}</span>{' '}
+          <span>{t('真正的胜利是建立一个能长期运转的国家机器。')}</span>
+        </div>
         <div className="ia-launch-actions">
           <Btn label={resumeLabel ?? t(saveSummary ? '开始推荐剧本' : '正在检查存档…')} variant="primary" disabled={!saveSummary} onClick={best ? continueBest : () => startPickedScenario(featuredScenario.id)} />
           <SharedWorldButton />
@@ -146,10 +151,9 @@ export default function ScenarioSelect({ theme, applyTheme }: ThemeControls) {
       </div>
       <button className="ia-featured-scenario" onClick={() => startPickedScenario(featuredScenario.id)}>
         <div className="ia-featured-top">
-          <span className="ia-up">Recommended Campaign</span>
+          <h2 className="ia-display">{t(featuredScenario.name)}</h2>
           <Tag text={t(featuredHint.marketTag)} tone={featuredHint.tone} />
         </div>
-        <h2 className="ia-display">{t(featuredScenario.name)}</h2>
         <p>{t(featuredScenario.description)}</p>
         <div className="ia-featured-meta">
           <span>{t(featuredScenario.subtitle)}</span>
@@ -254,7 +258,7 @@ function ContinuePanel({ summary, slots, onPick, onStartRecommended, onRefresh }
   const { t } = useI18n();
   const best = summary.best;
   const others = slots.filter(s => s.slot !== best?.slot && s.status !== 'empty' && s.status !== 'broken');
-  return <section className="ia-continue-panel" style={{ borderInlineStart: sideRule(`var(--${toneVar(summary.tone)})`, 2) }}>
+  return <section className="ia-continue-panel">
     <div className="ia-continue-copy">
       <div className="ia-continue-tags">
         <Tag text={t('继续游戏')} tone={summary.tone} />
@@ -275,7 +279,7 @@ function ContinuePanel({ summary, slots, onPick, onStartRecommended, onRefresh }
     </div>
     <div className="ia-continue-actions">
       {best && <Btn label={t(best.defeated ? '查看战局结局' : best.status === 'repairable' ? '修复并继续' : '继续最佳存档')} variant="primary" onClick={() => onPick(best.slot)} />}
-      {!best && <Btn label={t('开始推荐剧本')} variant="primary" onClick={onStartRecommended} />}
+      {!best && <Btn label={t('开始推荐剧本')} variant="ghost" onClick={onStartRecommended} />}
       <Btn label={t('刷新体检')} variant="ghost" onClick={onRefresh} />
     </div>
   </section>;

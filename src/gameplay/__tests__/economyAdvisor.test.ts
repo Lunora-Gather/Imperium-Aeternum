@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../../engine/init';
 import { processTurn } from '../../engine/turn';
 import { setTaxRateAction } from '../actions/domesticActions';
-import { operatingNet } from '../reportFinances';
+import { operatingNet } from '../../engine/reportFinances';
 import { buildEconomyAdvisorPlan } from '../economyAdvisor';
 
 describe('economy advisor', () => {

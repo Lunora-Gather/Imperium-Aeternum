@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCENARIOS } from '../../store/scenarioCatalog';
+import { SCENARIOS } from '../../data/scenarios';
 import { buildScenarioChallengeGuide } from '../../gameplay/difficultyGuide';
 import { SCENARIO_PROFILES } from '../../gameplay/launchHub';
 import { hasExplicitTranslation, translate } from '..';

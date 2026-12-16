@@ -13,6 +13,21 @@ interface SharedWorldSessionStore {
   leave: () => void;
 }
 
+// Session.state always holds the last confirmed view. Rebuild only the UI view
+// from outstanding actions, in click order, without re-sending or logging them.
+type Projection = (state: GameState) => { ok: boolean; state: GameState };
+const projections = new Set<Projection>();
+
+export function projectedSharedState(confirmed: GameState): GameState {
+  if (confirmed.nations[confirmed.playerNationId]?.defeated) return confirmed;
+  let view = confirmed;
+  for (const apply of projections) {
+    const result = apply(view);
+    if (result.ok) view = result.state;
+  }
+  return view;
+}
+
 let commands = Promise.resolve();
 let orders = { pending: 0, failures: 0, settled: commands };
 
@@ -26,6 +41,7 @@ export const useSharedWorldSessionStore = create<SharedWorldSessionStore>((set, 
   session: null,
   voting: null,
   start: (world, nationId, state, ready = false) => {
+    projections.clear();
     commands = Promise.resolve();
     orders = { pending: 0, failures: 0, settled: commands };
     set({ voting: null, session: { id: Symbol(), ready, worldId: world.id, worldName: world.name, nationId, revision: world.revision, turn: world.turn, state: sharedNationView(state, nationId) } });
@@ -41,12 +57,16 @@ export const useSharedWorldSessionStore = create<SharedWorldSessionStore>((set, 
     }
     const view = sharedNationView(state, session.nationId);
     const sameTurn = world.turn === session.turn;
+    if (!sameTurn) projections.clear();
     const isReady = ready ?? (sameTurn && session.ready);
     const readyProgress = sameTurn && isReady ? session.readyProgress : undefined;
     set({ session: { ...session, ready: isReady, readyProgress, worldName: world.name, revision: world.revision, turn: world.turn, state: view } });
-    return view;
+    return projectedSharedState(view);
   },
-  leave: () => set({ session: null, voting: null }),
+  leave: () => {
+    projections.clear();
+    set({ session: null, voting: null });
+  },
 }));
 
 export function currentSharedSession(origin: SharedWorldSession) {
@@ -65,12 +85,16 @@ export async function waitForSharedCommands() {
   return batch.failures === failures;
 }
 
-export function enqueueSharedCommand(origin: SharedWorldSession, run: (session: SharedWorldSession) => Promise<void>, kind: 'order' | 'refresh' = 'order') {
+export function enqueueSharedCommand(origin: SharedWorldSession, run: (session: SharedWorldSession) => Promise<void>, kind: 'order' | 'refresh' = 'order', project?: Projection) {
   if (!currentSharedSession(origin)) return Promise.resolve();
   const batch = orders;
   const isOrder = kind === 'order';
   if (isOrder) batch.pending++;
+  if (project) projections.add(project);
   const pending = commands.then(async () => {
+    // Only one task can publish a snapshot at a time. Its own result will
+    // already be reflected by the reply (or rejected on recovery).
+    if (project) projections.delete(project);
     const current = currentSharedSession(origin);
     try {
       if (isOrder && current?.state.nations[current.nationId]?.defeated) throw new Error('国家已覆亡');

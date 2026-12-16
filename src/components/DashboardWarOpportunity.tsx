@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { Tag } from './ui';
 import { buildWarOpportunityAdvice } from '../gameplay/warOpportunityAdvisor';
 import type { GameState } from '../types/game';
-import type { WarAssessmentTone } from '../gameplay/warAssessment';
+import type { WarAssessmentTone } from '../engine/warAssessment';
 import { createScopedTranslator, localizeDeep } from '../i18n/scoped';
 import { dashboardCatalog } from '../i18n/catalogs/dashboard';
 

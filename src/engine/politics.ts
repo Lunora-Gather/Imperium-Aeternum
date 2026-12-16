@@ -1,7 +1,7 @@
 // Imperium Aeternum — 政治系统 engine
 // 阶段 5b：完整实现 docs/reference/02-system-rules.md §8
 
-import type { Nation, Province, GameState } from '../types/game';
+import type { Nation, GameState } from '../types/game';
 import { stabilityDelta, legitimacyDelta, factionWeightedSat, reformSuccessRate, maxProvinces } from './formulas';
 import { clamp } from '../utils/math';
 import { provincesOf } from './init';
@@ -19,90 +19,10 @@ export interface PoliticsResult {
 }
 
 export function settlePolitics(nation: Nation, state: GameState, provs = provincesOf(nation.id, state.provinces)): PoliticsResult {
-  const fw = factionWeightedSat(nation.factions);
-  const avgUnrest = provs.length ? provs.reduce((s, p) => s + p.unrest, 0) / provs.length : 0;
-  const rebellionProvCount = provs.filter((p) => p.rebellionRisk >= 100).length;
-
-  const dStab = stabilityDelta(
-    nation.government.legitimacy, fw.weighted, fw.totalPower,
-    avgUnrest, nation.warExhaustion, rebellionProvCount,
-  );
-  // W-fix v3 (A3): 调高分段回归力，让 A 级大国能爬到 60+
-  // 旧 v2 在 stab<55 时 +2.5、55-70 时只 +1，导致 A 级卡在 55 平衡点上不去
-  let finalDelta = dStab;
-  // A2: 内战期间先扣 -3（在回归力前，确保惩罚始终可见，不被回归力盖过）
-  if (nation.civilWar?.active) {
-    finalDelta -= 3;
-  }
-  const stab = nation.government.stability;
-  // A2: 内战时回归力减弱（濒死保护从 +5 降到 +2，让内战惩罚有效但不致死）
-  const atWar = nation.civilWar?.active;
-  if (stab < 40) {
-    finalDelta = Math.max(finalDelta, atWar ? 2 : 5);   // 危殆：内战 +2 / 平时 +5
-  } else if (stab < 60) {
-    finalDelta = Math.max(finalDelta, atWar ? 1 : 3);   // 低：内战 +1 / 平时 +3
-  } else if (stab < 75) {
-    finalDelta = Math.max(finalDelta, atWar ? 0 : 1.5); // 中：内战 +0 / 平时 +1.5
-  } else {
-    finalDelta = Math.max(finalDelta, -2);              // 高：只防大跌
-  }
-  nation.government.stability = clamp(nation.government.stability + finalDelta, 0, 100);
-
-  // 改革冲击：检查最近 3 回合内是否有改革
-  const reformShockTurns = nation.activePolicies.filter(
-    (p) => state.turn - p.enactedTurn < 3,
-  ).length > 0 ? 1 : 0;
-
-  const dLegit = legitimacyDelta(fw.avgSat, nation.government.corruption, nation.warExhaustion, reformShockTurns);
-  nation.government.legitimacy = clamp(nation.government.legitimacy + dLegit, 0, 100);
-  // E18: 文化科技合法性加成（每级 +0.3/回合，缓慢抬升法统根基）
-  nation.government.legitimacy = clamp(nation.government.legitimacy + nation.tech.culture * 0.3, 0, 100);
-
-  // 腐败自然演变：稳定度高的国家自我净化，低的国家恶化
-  const hasAntiCorruption = nation.activePolicies.some((p) => p.policyId === 'anti_corruption');
-  let corruptionDelta: number;
-  if (hasAntiCorruption) {
-    corruptionDelta = -1;
-  } else if (nation.government.stability >= 70) {
-    corruptionDelta = -0.2;  // 治世清明，腐败自然下降
-  } else if (nation.government.stability >= 50) {
-    corruptionDelta = 0.1;   // 平世微涨
-  } else {
-    corruptionDelta = 0.4;   // 乱世加速腐败
-  }
-  nation.government.corruption = clamp(nation.government.corruption + corruptionDelta, 0, 100);
-
-  // P1-4: 性格加成——稳定度/合法性/行政效率/派系满意度
-  const cm = nationalCharacterMods(nation.activeCharacterBonuses);
-  if (cm.stabilityMod) nation.government.stability = clamp(nation.government.stability + cm.stabilityMod, 0, 100);
-  if (cm.legitimacyMod) nation.government.legitimacy = clamp(nation.government.legitimacy + cm.legitimacyMod, 0, 100);
-  if (cm.efficiencyMod) nation.government.efficiency = clamp(nation.government.efficiency + cm.efficiencyMod, 0, 100);
-  if (cm.corruptionMod) nation.government.corruption = clamp(nation.government.corruption + cm.corruptionMod, 0, 100);
-  // 派系满意度加成
-  const factionSatMap: Record<string, number | undefined> = { nobles: cm.noblesSat, merchants: cm.merchantsSat, military: cm.militarySat, commoners: cm.commonersSat, clergy: cm.clergySat };
-  for (const f of nation.factions) {
-    const delta = factionSatMap[f.id];
-    if (delta) f.satisfaction = clamp(f.satisfaction + delta * 0.1, 0, 100);  // 每回合渐变，非一次性
-  }
-
-  // P1-3: 政体每回合被动效果
-  const govDef = GOVERNMENTS[nation.government.type as GovernmentId];
-  if (govDef?.perTurn) {
-    const pt = govDef.perTurn;
-    if (pt.legitimacy) nation.government.legitimacy = clamp(nation.government.legitimacy + pt.legitimacy, 0, 100);
-    if (pt.stability) nation.government.stability = clamp(nation.government.stability + pt.stability, 0, 100);
-    if (pt.efficiency) nation.government.efficiency = clamp(nation.government.efficiency + pt.efficiency, 0, 100);
-    if (pt.corruption) nation.government.corruption = clamp(nation.government.corruption + pt.corruption, 0, 100);
-    if (pt.factionSat) {
-      const fsMap: Record<string, number | undefined> = pt.factionSat as Record<string, number | undefined>;
-      for (const f of nation.factions) {
-        const d = fsMap[f.id];
-        if (d) f.satisfaction = clamp(f.satisfaction + d, 0, 100);
-      }
-    }
-  }
-
-  return { stabilityDelta: dStab, legitimacyDelta: dLegit };
+  const result = settlePoliticsPure(nation, state, provs);
+  Object.assign(nation.government, result.govFinal);
+  for (const faction of nation.factions) faction.satisfaction = result.factionSatFinal[faction.id];
+  return { stabilityDelta: result.stabilityDelta, legitimacyDelta: result.legitimacyDelta };
 }
 
 // 切换政体
@@ -245,44 +165,16 @@ export function enactLaw(nation: Nation, lawId: string, state: GameState): { ok:
   return { ok: true };
 }
 
-export type LawPerTurnEffectFinals = Record<string, { unrest?: number; rebellionRisk?: number }>;
-
-// 每回合法律效果：保留原公开 API，但内部只合并 pure 版本产物。
-export function lawPerTurnEffects(nation: Nation, provs: Province[]): void {
-  applyLawPerTurnEffectFinals(provs, lawPerTurnEffectsPure(nation, provs));
-}
-
-export function applyLawPerTurnEffectFinals(provs: Province[], finals: LawPerTurnEffectFinals): void {
-  const byId = new Map(provs.map((p) => [p.id, p]));
-  for (const [provId, final] of Object.entries(finals)) {
-    const p = byId.get(provId);
-    if (!p) continue;
-    if (final.unrest !== undefined) p.unrest = final.unrest;
-    if (final.rebellionRisk !== undefined) p.rebellionRisk = final.rebellionRisk;
+// Aggregate once per nation. The province pass applies these to this year's inputs.
+export function annualLawModifiers(nation: Nation) {
+  let unrestReduction = 0;
+  let rebellionReduction = 0;
+  for (const { lawId } of nation.activeLaws) {
+    const effects = LAWS.find(law => law.id === lawId)?.effects;
+    unrestReduction += effects?.unrestReduction ?? 0;
+    rebellionReduction += effects?.rebellionReduction ?? 0;
   }
-}
-
-// ── C1 纯函数版本（不 mutate，返回每省 unrest/rebellionRisk final 供 processTurn 合并） ──
-export function lawPerTurnEffectsPure(nation: Nation, provs: Province[]): LawPerTurnEffectFinals {
-  const finals: LawPerTurnEffectFinals = {};
-  for (const al of nation.activeLaws) {
-    const def = LAWS.find((l) => l.id === al.lawId);
-    if (!def) continue;
-    const e = def.effects;
-    if (e.unrestReduction) {
-      for (const p of provs) {
-        const cur = finals[p.id]?.unrest ?? p.unrest;
-        finals[p.id] = { ...finals[p.id], unrest: clamp(cur - e.unrestReduction, 0, 100) };
-      }
-    }
-    if (e.rebellionReduction) {
-      for (const p of provs) {
-        const cur = finals[p.id]?.rebellionRisk ?? p.rebellionRisk;
-        finals[p.id] = { ...finals[p.id], rebellionRisk: clamp(cur - e.rebellionReduction, 0, 100) };
-      }
-    }
-  }
-  return finals;
+  return { unrestReduction, rebellionReduction };
 }
 
 // 可管理省份数
@@ -304,9 +196,7 @@ export function overExtensionPenalty(nation: Nation, provinceCount: number): { t
 
 export { reformSuccessRate };
 
-// ── C1: 纯函数版本 settlePoliticsPure ──
-// 不 mutate nation，返回 government delta + factionSatFinal，供 processTurn 合并建新 state
-// 与原 settlePolitics 并存（零回归），后续 processTurn 迁移到此纯函数后可删原函数
+// 玩家与 AI 共用同一套政治公式，返回本年政府和派系的最终值。
 export interface PoliticsPartial extends PoliticsResult {
   // government 最终值（覆写，非增量——clamp 后值）
   govFinal: {
@@ -330,6 +220,7 @@ export function settlePoliticsPure(nation: Nation, state: GameState, provs = pro
   let finalDelta = dStab;
   if (nation.civilWar?.active) finalDelta -= 3;
   const stab = nation.government.stability;
+  // 内战削弱低稳定度时的自然回升。
   const atWar = nation.civilWar?.active;
   if (stab < 40) finalDelta = Math.max(finalDelta, atWar ? 2 : 5);
   else if (stab < 60) finalDelta = Math.max(finalDelta, atWar ? 1 : 3);
@@ -338,7 +229,7 @@ export function settlePoliticsPure(nation: Nation, state: GameState, provs = pro
   // 用临时变量算 final，不 mutate
   let finalStab = clamp(nation.government.stability + finalDelta, 0, 100);
 
-  const reformShockTurns = nation.activePolicies.filter((p) => state.turn - p.enactedTurn < 3).length > 0 ? 1 : 0;
+  const reformShockTurns = nation.activePolicies.some(p => state.turn - p.enactedTurn < 3) ? 1 : 0;
   const dLegit = legitimacyDelta(fw.avgSat, nation.government.corruption, nation.warExhaustion, reformShockTurns);
   let finalLegit = clamp(nation.government.legitimacy + dLegit, 0, 100);
   finalLegit = clamp(finalLegit + nation.tech.culture * 0.3, 0, 100);

@@ -26,7 +26,7 @@
 
 ## Phase 2：回合引擎纯化 — IN PROGRESS
 
-- `DONE` 正式 `processTurn` 切换到输入隔离实现，`processTurnPure` 成为兼容别名。
+- `DONE` 回合结算统一使用隔离输入的 `processTurn`，已移除旧别名。
 - `DONE` 删除仅供结果对照的 `processTurnLegacy` 重复实现；迁移期差分测试改为正式入口契约测试。
 - `DONE` AI 年结拆入 `engine/aiTurnPhase.ts`，世界动态、领土变化与叛军衰减拆入 `engine/turnIntel.ts`。
 - `DONE` 失败与叛乱后果拆入 `engine/turnConsequences.ts`；成功条件只由 `gameplay/ambitions.ts` 判定，不再并存 7 省/2000 金旧阈值。
@@ -69,7 +69,7 @@
 ## Phase 5：共享活版图 — FIRST AUTHORITATIVE WORLD RELEASED
 
 - `DONE` 建立版图实例、成员、国家控制租约、命令信封与统一世界时钟模型。
-- `DONE` 无人在线暂停；有人在线时离线玩家国由保守 AI 托管、无主国由完整 AI 自动推进。
+- `DONE` 按活跃窗口和准备票推进，离线控制国保留未决选择，无主国由 AI 自主决策。
 - `DONE` Appwrite 控制权/社交网关、数据表、快照桶和首张版图 seed 纳入版本控制。
 - `DONE` 版图大厅、国家占用与认领/释放、好友码和版图聊天室前端入口。
 - `DONE` 强制邮箱 OTP 注册、账号交互反馈、好友通知入口和版图频道体验达到发布准入。

@@ -1,3 +1,5 @@
+import { isPledgeEvent, PLEDGE_EVENT, pledgeForecast } from '../gameplay/publicPledge';
+import { PledgeProgress } from '../components/PledgeProgress';
 import { isModifiedOrRepeatedKey } from '../gameplay/navigationTabs';
 import { registerGovernanceTranslations } from '../i18n/catalogs/governance';
 import { localizeReactTree } from '../i18n/reactTree';
@@ -85,7 +87,9 @@ function consequenceText(eff: EventEffect): string | null {
 }
 
 export default function EventModal() {
-  const { state, logMsg, resolveEvent } = useGameStore();
+  const state = useGameStore(s => s.state);
+  const logMsg = useGameStore(s => s.logMsg);
+  const resolveEvent = useGameStore(s => s.resolveEvent);
   const { t } = useI18n();
   const pid = state.playerNationId;
   const pending = state.pendingEvents.find((p) => p.nationId === pid) ?? null;
@@ -135,6 +139,7 @@ export default function EventModal() {
 
   if (!pending || !ev) return null;
 
+  const forecast = ev.id === PLEDGE_EVENT ? pledgeForecast(state) : undefined;
   const partner = pending.partnerId && state.nations[pending.partnerId];
   const works = pending.works;
   const province = works && state.provinces[works.provinceId];
@@ -168,10 +173,22 @@ export default function EventModal() {
 
         <div className="ia-event-body">
           <p id="event-dialog-description" className="ia-event-description">{ev.description}</p>
+          {isPledgeEvent(ev.id) && state.publicPledge && <PledgeProgress state={state} settled />}
           <div className="ia-event-options">
           {ev.options.map((opt, i) => {
             const blocked = decisionBlocker(state, pending, i);
             let terms: string | undefined;
+            let forecastText: string | undefined;
+            if (forecast) {
+              if (i === 0) terms = t('年结税率不超过12%。守诺后可招徕佃户或充实义仓。');
+              if (i === 1) terms = t('每年至少一条商路带回金或粮。守诺后可收取银币或水陆图。');
+              if (i === 0) forecastText = forecast.taxMet ? t('当前税率符合约定。')
+                : t('按当前人口估算，降至12%每年少收约{{loss}}金。', { loss: forecast.taxLoss });
+              if (i === 1) forecastText = forecast.tradeMet ? t('预计今年有商路交货。')
+                : forecast.openingCost === null ? t('目前没有预计交货的商路。')
+                : t('开通新商路最低需{{gold}}金和1行动点。', { gold: forecast.openingCost });
+              if (i === 2) terms = t('不作承诺，保留调税与通商的自由。');
+            }
             if (partner && i === 0 && ev.id === 'evt_eastern_envoy') terms = t('缔约国：{{partner}}。两年实际交货有利于续约。', { partner: t(partner.name) });
             if (partner && i === 0 && pending.renewal) {
               const offer = pactTerms[pending.renewal.terms];
@@ -196,15 +213,19 @@ export default function EventModal() {
                 className="ia-event-option"
                 onClick={() => choose(i)}
                 title={`快捷键 ${i + 1}`}
-                aria-label={`${i + 1}. ${opt.text}`}
+                aria-label={`${i + 1}. ${t(opt.text)}`}
+                aria-describedby={terms || blocked ? `event-terms-${i}` : undefined}
               >
                 <div className="ia-event-option-head">
                   <span className="ia-event-shortcut" aria-hidden="true">{i + 1}</span>
                   <strong>{opt.text}</strong>
                   <span className="ia-event-select"><span>选择</span><b aria-hidden="true">→</b></span>
                 </div>
-                {terms && <div>{terms}</div>}
-                {blocked && <div>{t(blocked)}</div>}
+                {(terms || blocked) && <div className="ia-event-terms" id={`event-terms-${i}`}>
+                  {terms}
+                  {forecastText && <strong>{forecastText}</strong>}
+                  {blocked && <strong>{t(blocked)}</strong>}
+                </div>}
                 {sums.length > 0 && (
                   <div className="ia-event-impact">
                     <span className="ia-event-section-label">即时影响</span>

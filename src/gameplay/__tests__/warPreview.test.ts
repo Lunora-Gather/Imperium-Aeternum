@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWarPreview } from '../warPreview';
-import type { WarAssessment } from '../warAssessment';
+import type { WarAssessment } from '../../engine/warAssessment';
 
 function assessment(patch: Partial<WarAssessment> = {}): WarAssessment {
   return {

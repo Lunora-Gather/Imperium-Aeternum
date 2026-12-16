@@ -8,6 +8,14 @@ function snapshot(value: unknown): unknown {
 }
 
 describe('explicit turn pipeline', () => {
+  it('reports ordered phase boundaries without changing outcomes', () => {
+    const state = prepareGameState(createInitialState());
+    const phases: string[] = [];
+    const expected = advanceTurnPipeline(state);
+    expect(advanceTurnPipeline(state, phase => phases.push(phase))).toEqual(expected);
+    expect(phases).toEqual(['setup', 'domestic', 'diplomacy', 'war', 'dynasty', 'events', 'ai', 'settlement', 'strategy', 'report']);
+  });
+
   it('prepares a classic game without consuming neutral provinces', () => {
     const state = createInitialState();
     const neutral = Object.values(state.provinces).filter((province) => province.ownerId === 'barbarian').length;

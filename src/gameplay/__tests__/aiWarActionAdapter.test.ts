@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../../engine/init';
-import { buildAiWarActionPlan, mergeAiWarActionPlan } from '../aiWarActionAdapter';
+import { planAITurn } from '../../engine/ai';
+import { buildAiWarActionPlan } from '../../engine/aiWarActionAdapter';
 
 function aggressiveSetup() {
   const state = createInitialState();
@@ -49,32 +50,25 @@ describe('AI war action adapter', () => {
     expect(plan.reasons.length).toBeGreaterThan(0);
   });
 
-  it('merges a new assessed war action into existing AI actions', () => {
+  it('keeps domestic orders alongside the assessed objective in the actual plan', () => {
     const { state, ai } = aggressiveSetup();
-    const merged = mergeAiWarActionPlan(state, ai.id, [
-      { actionId: 'research', weight: 8 },
-      { actionId: 'declare_war', weight: 4, target: 'old', targetProvinceId: 'old_p', reason: 'frontier' },
-    ]);
-
-    expect(merged.some((a) => a.actionId === 'research')).toBe(true);
-    const war = merged.find((a) => a.actionId === 'declare_war');
-    expect(war?.target).not.toBe('old');
-    expect(war?.weight).toBeGreaterThan(4);
+    const expected = buildAiWarActionPlan(state, ai.id).action!;
+    const plan = planAITurn(ai, state, () => 0);
+    expect(plan.some(a => a.actionId === 'research')).toBe(true);
+    const wars = plan.filter(a => a.actionId === 'declare_war');
+    expect(wars).toHaveLength(1);
+    expect(wars[0]).toMatchObject({ target: expected.target, targetProvinceId: expected.targetProvinceId });
+    expect(wars[0].weight).toBeGreaterThanOrEqual(expected.weight);
   });
 
-  it('removes old war actions when the new assessment avoids war', () => {
-    const state = createInitialState();
-    const ai = Object.values(state.nations).find((n) => !n.isPlayer)!;
+  it('keeps domestic orders and drops expansion when the assessment advises against war', () => {
+    const { state, ai } = aggressiveSetup();
     ai.resources.gold = -1000;
     ai.resources.supply = 0;
     ai.government.stability = 10;
     ai.warExhaustion = 90;
-
-    const merged = mergeAiWarActionPlan(state, ai.id, [
-      { actionId: 'research', weight: 8 },
-      { actionId: 'declare_war', weight: 12, target: 'bad', targetProvinceId: 'bad_p', reason: 'frontier' },
-    ]);
-
-    expect(merged.map((a) => a.actionId)).toEqual(['research']);
+    const plan = planAITurn(ai, state, () => 0);
+    expect(plan.some(a => a.actionId === 'declare_war')).toBe(false);
+    expect(plan.some(a => a.actionId === 'research')).toBe(true);
   });
 });

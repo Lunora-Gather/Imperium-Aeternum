@@ -160,6 +160,17 @@ describe('§6 外交', () => {
     expect(relationDrift('none', true, 0, false)).toBe(-3);
   });
 
+  it('只有无约、无边境摩擦且信任未破裂的关系会自然缓和，威胁照常扣除', () => {
+    expect(relationDrift('none', false, 20, false, -10, 50)).toBe(1);
+    expect(relationDrift('none', false, 80, false, -10, 50)).toBe(-2);
+    expect(relationDrift('none', false, 0, false, -0.5, 50)).toBe(0.5);
+    expect(relationDrift('none', false, 0, false, 5, 80)).toBe(0);
+    expect(relationDrift('none', false, 0, false, -10, 49)).toBe(0);
+    expect(relationDrift('none', true, 0, false, -10, 80)).toBe(-3);
+    expect(relationDrift('truce', false, 0, false, -10, 80)).toBe(0);
+    expect(relationDrift('trade', false, 0, false, -10, 80)).toBe(2);
+  });
+
   it('威胁值范围 0-100', () => {
     const v = computeThreat(100, 500, 8, -50);
     expect(v).toBeGreaterThan(0);

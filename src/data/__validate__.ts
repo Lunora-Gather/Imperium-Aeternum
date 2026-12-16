@@ -11,8 +11,8 @@ import { GOVERNMENTS } from './governments';
 import { FACTIONS } from './factions';
 import { EVENTS } from './events';
 import { NATIONAL_CHARACTERS, BEHAVIOR_MAPPINGS } from './national-characters';
-import { createInitialState, createWorldState } from '../engine/init';
-import { SCENARIOS, RANDOM_SCENARIO_REGIONS, type ScenarioId } from '../store/scenarioCatalog';
+import { createScenarioState } from '../gameplay/createScenarioState';
+import { SCENARIOS, RANDOM_SCENARIO_REGIONS, type ScenarioId } from './scenarios';
 
 interface ValidateResult {
   ok: boolean;
@@ -179,13 +179,13 @@ export function validateData(): ValidateResult {
   }
   for (const scenario of SCENARIOS) {
     try {
-      const regions = scenario.id === 'w7_random' ? RANDOM_SCENARIO_REGIONS.map(ids => [...ids]) : [scenario.regionFilter];
+      const samples = scenario.map === 'randomRegion' ? RANDOM_SCENARIO_REGIONS.length : 1;
+      const event = scenario.opening?.event;
+      if (event && !EVENTS.some(e => e.id === event.id)) fail(acc, `剧本 ${scenario.id} 开局事件不存在：${event.id}`);
       const choices = scenario.playableNations ?? [];
       if (scenario.needsNationPick && !choices.length) fail(acc, `剧本 ${scenario.id} 无可选邦国`);
-      for (const filter of regions) {
-        const state = scenario.id === 'classic' || scenario.id === 'challenge_survival'
-          ? createInitialState()
-          : createWorldState(20260626, choices[0]?.id, filter);
+      for (let sample = 0; sample < samples; sample++) {
+        const state = createScenarioState(scenario, 20260626 + sample, choices[0]?.id);
         validateGameStateShape(acc, scenario, state);
         for (const choice of choices) {
           const generated = state.nations[choice.id];

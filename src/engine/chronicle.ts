@@ -1,4 +1,4 @@
-import { operatingNet } from '../gameplay/reportFinances';
+import { operatingNet } from './reportFinances';
 // Imperium Aeternum — 史册引擎（E12：里程碑叙事层）
 // 在回合结算时检测关键里程碑，记入 GameState.chronicle
 // 目的：让玩家感受帝国百年历程，增强叙事感与记忆点

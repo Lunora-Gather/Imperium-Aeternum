@@ -1,4 +1,5 @@
-import { peacefulRelationPair } from '../../engine/diplomacy';
+import { tradeRelationFloor, treatyObjection } from '../../engine/foreignPolicy';
+import { establishTrade, peacefulRelationPair } from '../../engine/diplomacy';
 import type { GameState } from '../../types/game';
 import { recordDiplomaticIncident } from '../diplomaticMemory';
 import { clamp, failure, relationPair, runGameAction, spendAdmin, success, validForeignTarget } from './actionCore';
@@ -25,9 +26,13 @@ export function improveRelationAction(state: GameState, targetId: string) {
 
 export function tradeTreatyBlocker(state: GameState, targetId: string, nationId = state.playerNationId): string | null {
   const player = state.nations[nationId];
+  if (!player || player.defeated) return '无法建立贸易';
   const pair = peacefulRelationPair(state, player.id, targetId);
   if (!pair || pair.some(r => r.treaty !== 'none')) return '无法建立贸易';
-  if (pair[0].relation < 0) return '需先改善关系';
+  const objection = treatyObjection(state, targetId, nationId);
+  if (objection) return objection;
+  const minimum = tradeRelationFloor(state, nationId, targetId);
+  if (pair.some(r => r.relation < minimum)) return '需先改善关系';
   if (player.resources.influence < 30) return '影响力不足';
   return player.resources.adminPt < 1 ? '行动点不足（需 1）' : null;
 }
@@ -40,23 +45,29 @@ export function formTradeAction(state: GameState, targetId: string) {
     const pair = relationPair(working, player.id, targetId)!;
     player.resources.adminPt -= 1;
     player.resources.influence -= 30;
-    for (const relation of pair) {
-      relation.treaty = 'trade';
-      relation.tradeDep = Math.max(relation.tradeDep, 20);
-    }
+    establishTrade(pair);
     recordDiplomaticIncident(working, target.id, player.id, 'trade', 12, '建立了互利贸易关系');
     return success(`与 ${target.name} 建立贸易`);
   });
 }
 
+export function allianceBlocker(state: GameState, targetId: string, nationId = state.playerNationId): string | null {
+  const player = state.nations[nationId];
+  const pair = peacefulRelationPair(state, nationId, targetId);
+  if (!player || player.defeated || !pair || pair.some(r => r.relation < 50 || r.treaty === 'alliance')) return '无法结盟';
+  const objection = treatyObjection(state, targetId, nationId);
+  if (objection) return objection;
+  if (player.resources.influence < 50) return '影响力不足';
+  return player.resources.adminPt < 2 ? '行动点不足（需 2）' : null;
+}
+
 export function formAllianceAction(state: GameState, targetId: string) {
   return runGameAction(state, (working, player) => {
-    const target = validForeignTarget(working, player, targetId);
-    const pair = target ? peacefulRelationPair(working, player.id, target.id) : null;
-    if (!target || !pair || pair[0].relation < 50 || pair.some((relation) => relation.treaty === 'alliance')) return failure('无法结盟');
-    if (player.resources.influence < 50) return failure('影响力不足');
-    const apFailure = spendAdmin(player, 2);
-    if (apFailure) return apFailure;
+    const blocker = allianceBlocker(working, targetId);
+    if (blocker) return failure(blocker);
+    const target = working.nations[targetId];
+    const pair = relationPair(working, player.id, targetId)!;
+    player.resources.adminPt -= 2;
     player.resources.influence -= 50;
     for (const relation of pair) relation.treaty = 'alliance';
     recordDiplomaticIncident(working, target.id, player.id, 'alliance', 20, '签订了正式同盟');
@@ -90,14 +101,22 @@ export function espionageAction(state: GameState, targetId: string, kind: SpyKin
   });
 }
 
+export function marriageBlocker(state: GameState, targetId: string): string | null {
+  const player = state.nations[state.playerNationId];
+  const pair = peacefulRelationPair(state, state.playerNationId, targetId);
+  if (!player || player.defeated || !pair) return '联姻条件不足';
+  if (pair.some(r => r.relation < 20)) return '联姻需要双方关系均达到 20';
+  if (player.resources.influence < 30 || player.resources.gold < 80) return '联姻资源不足';
+  return player.resources.adminPt < 2 ? '行动点不足（需 2）' : null;
+}
+
 export function dynasticMarriageAction(state: GameState, targetId: string) {
   return runGameAction(state, (working, player) => {
-    const target = validForeignTarget(working, player, targetId);
-    const pair = target ? peacefulRelationPair(working, player.id, target.id) : null;
-    if (!target || !pair || pair[0].relation < 20) return failure('联姻条件不足');
-    if (player.resources.influence < 30 || player.resources.gold < 80) return failure('联姻资源不足');
-    const apFailure = spendAdmin(player, 2);
-    if (apFailure) return apFailure;
+    const blocker = marriageBlocker(working, targetId);
+    if (blocker) return failure(blocker);
+    const target = working.nations[targetId];
+    const pair = relationPair(working, player.id, targetId)!;
+    player.resources.adminPt -= 2;
     player.resources.influence -= 30;
     player.resources.gold -= 80;
     for (const relation of pair) {

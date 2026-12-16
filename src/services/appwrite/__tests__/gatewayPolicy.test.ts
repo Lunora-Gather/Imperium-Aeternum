@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isWorldDue, wasWorldActiveDuringWindow } from '../../../shared-world/worldClock';
 import {
   assertCommandCategory,
   assertCommandOwnership,
@@ -6,9 +7,7 @@ import {
   assertRenewableControl,
   decodeSnapshotPayload,
   isControlActive,
-  isWorldDue,
   readyCommandKey,
-  wasWorldActiveDuringWindow,
 } from '../../../../functions/shared-world-gateway/src/policy.js';
 import {
   assertFriendshipParticipants,

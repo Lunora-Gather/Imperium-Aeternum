@@ -1,5 +1,5 @@
 import { relationsWithLivingPartners } from '../engine/init';
-import { operatingNet } from './reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 // V33 情境式提示：根据当前局势生成“第一次遇到问题该怎么处理”的轻量引导。
 // 纯函数，不改 GameState；Dashboard 展示，测试复用。
 

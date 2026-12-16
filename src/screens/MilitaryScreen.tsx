@@ -10,7 +10,7 @@ import { findRelationExplicit } from '../engine/diplomacy';
 import { Panel, Stat, Btn, Tag, Bar, sideRule } from '../components/ui';
 import WarPreviewPanel from '../components/WarPreviewPanel';
 import MilitaryWarOpportunityBridge from '../components/MilitaryWarOpportunityBridge';
-import { assessWar } from '../gameplay/warAssessment';
+import { assessWar } from '../engine/warAssessment';
 import { buildWarPreview } from '../gameplay/warPreview';
 import type { War, Army, GameState } from '../types/game';
 
@@ -60,7 +60,8 @@ function PeaceTermsBtn({ war, state, pid, makePeace }: {
 
 function MoveArmyModal({ army, onClose }: { army: Army; onClose: () => void }) {
   const dialogRef = useDialogFocus<HTMLDivElement>(onClose);
-  const { state, moveArmy } = useGameStore();
+  const state = useGameStore(s => s.state);
+  const moveArmy = useGameStore(s => s.moveArmy);
   const pid = state.playerNationId;
   const player = state.nations[pid];
   const fromProv = state.provinces[army.location];
@@ -134,9 +135,12 @@ function BattleReportModal({ war, onClose }: { war: War; onClose: () => void }) 
 }
 
 export default function MilitaryScreen() {
-  const { state, recruit, makePeace, declareWar: storeDeclareWar } = useGameStore();
-  const pid = useGameStore((s) => s.state.playerNationId);
-  const player = useGameStore((s) => s.state.nations[pid]);
+  const state = useGameStore(s => s.state);
+  const recruit = useGameStore(s => s.recruit);
+  const makePeace = useGameStore(s => s.makePeace);
+  const storeDeclareWar = useGameStore(s => s.declareWar);
+  const pid = state.playerNationId;
+  const player = state.nations[pid];
   const provs = player ? provincesOf(pid, state.provinces) : [];
   const myWars = state.wars.filter((w) => w.attackerId === pid || w.defenderId === pid);
   const armyTotal = player?.army.reduce((s, a) => s + a.size, 0) ?? 0;

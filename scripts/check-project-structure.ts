@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
+import { build } from 'esbuild';
 
 const root = resolve(process.cwd());
 const sourceRoot = join(root, 'src');
@@ -33,8 +34,21 @@ function resolveRelativeImport(from: string, specifier: string): string | null {
   return candidates.find((candidate) => moduleSet.has(candidate)) ?? null;
 }
 
+const broadSubscriptions: string[] = [];
 for (const file of moduleFiles) {
-  const imports = ts.preProcessFile(readFileSync(file, 'utf8'), true, true).importedFiles;
+  const source = readFileSync(file, 'utf8');
+  if (file.endsWith('.tsx') && source.includes('useGameStore')) {
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+    function visit(node: ts.Node) {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)
+          && node.expression.text === 'useGameStore' && !node.arguments.length) {
+        broadSubscriptions.push(slash(relative(root, file)));
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(tree);
+  }
+  const imports = ts.preProcessFile(source, true, true).importedFiles;
   for (const imported of imports) {
     const target = resolveRelativeImport(file, imported.fileName);
     if (target && inbound.has(target)) inbound.get(target)?.push(slash(relative(root, file)));
@@ -46,18 +60,48 @@ const entrypoints = new Set([
   'src/data/__validate__.ts',
   'src/vite-env.d.ts',
 ]);
-const retainedDormantModules = new Map([
-  ['src/utils/perf.ts', 'DEC-015 性能分阶段计时工具，保留供后续大地图观测接入'],
-]);
 const orphaned = [...inbound]
   .filter(([file, importers]) => {
     const projectPath = slash(relative(root, file));
     return importers.length === 0
       && !projectPath.includes('/__tests__/')
-      && !entrypoints.has(projectPath)
-      && !retainedDormantModules.has(projectPath);
+      && !entrypoints.has(projectPath);
   })
   .map(([file]) => slash(relative(root, file)));
+
+// Inspect the runtime graphs separately. Test imports and erased types must not
+// make a rule appear reachable from either production entry point.
+async function runtimeInputs(entryPoints: string[]) {
+  const { metafile } = await build({
+    entryPoints, bundle: true, write: false, metafile: true, outdir: 'dist',
+    packages: 'external', platform: 'neutral', format: 'esm', loader: { '.css': 'empty' },
+    external: ['*?url', '*?worker&url'],
+  });
+  return metafile.inputs;
+}
+
+const [client, gateway, simulation] = await Promise.all([
+  runtimeInputs(['src/main.tsx', 'src/gameplay/saveInspector.worker.ts', 'src/gameplay/saveRecovery.ts']),
+  runtimeInputs(['scripts/shared-world-engine-entry.ts']),
+  runtimeInputs(['scripts/simulate-stability.ts']),
+]);
+const runtime = { ...client, ...gateway };
+const reverseDependencies = Object.entries(runtime)
+  .filter(([file]) => file.startsWith('src/engine/'))
+  .flatMap(([file, input]) => input.imports
+    .filter(dep => !/^src\/(engine|data|types|utils)\//.test(dep.path))
+    .map(dep => `${file} → ${dep.path}`));
+
+// Keep the explicit legacy surface visible. New test-only rules need review.
+const testOnly = new Set([
+  'src/engine/turnIsolation.ts', 'src/gameplay/logicGuard.ts',
+  'src/gameplay/contextualGuidance.ts', 'src/shared-world/controlLease.ts',
+]);
+const unexpected = sourceFiles.map(file => slash(relative(root, file))).filter(file =>
+  !runtime[file] && !file.includes('/__tests__/') && !entrypoints.has(file)
+  && !simulation[file] && !testOnly.has(file)
+  && !file.endsWith('/types.ts') && !file.endsWith('.d.ts'));
+const staleExceptions = [...testOnly].filter(file => runtime[file] || !existsSync(join(root, file)));
 
 const expectedDocDirectories = ['audits', 'maintenance', 'planning', 'reference', 'releases'];
 const missingDocDirectories = expectedDocDirectories.filter((name) => !existsSync(join(docsRoot, name)));
@@ -82,6 +126,10 @@ for (const file of markdownFiles) {
 }
 
 const failures = [
+  ...(broadSubscriptions.length ? [`请用选择器订阅游戏状态：${broadSubscriptions.join(', ')}`] : []),
+  ...(reverseDependencies.length ? [`引擎存在反向运行时依赖：${reverseDependencies.join(', ')}`] : []),
+  ...(unexpected.length ? [`正式入口未引用的模块：${unexpected.join(', ')}`] : []),
+  ...(staleExceptions.length ? [`应清理测试例外：${staleExceptions.join(', ')}`] : []),
   ...(orphaned.length ? [`未被入口、脚本、测试或其他源码引用的模块：${orphaned.join(', ')}`] : []),
   ...(missingDocDirectories.length ? [`缺少文档分区：${missingDocDirectories.join(', ')}`] : []),
   ...(looseDocs.length ? [`docs 根目录存在未分类文件：${looseDocs.join(', ')}`] : []),
@@ -92,5 +140,5 @@ if (failures.length) throw new Error(`项目结构检查失败：\n- ${failures.
 
 console.log(
   `✅ 项目结构检查通过（${sourceFiles.length} 个源码模块 / ${markdownFiles.length} 份 Markdown / `
-  + `${retainedDormantModules.size} 个有理由保留的待接入模块）`,
+  + `客户端 ${Object.keys(client).length} / 共享引擎 ${Object.keys(gateway).length} / 仅测试 ${testOnly.size}）`,
 );

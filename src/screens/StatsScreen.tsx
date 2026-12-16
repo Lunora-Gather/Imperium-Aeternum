@@ -1,4 +1,4 @@
-import { operatingNet } from '../gameplay/reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 import { registerGovernanceTranslations } from '../i18n/catalogs/governance';
 import { localizeReactTree } from '../i18n/reactTree';
 registerGovernanceTranslations();
@@ -26,9 +26,9 @@ function avg(v: number[]) { return v.length ? v.reduce((s, x) => s + x, 0) / v.l
 function trend(v: number[]) { if (v.length < 2) return 0; const n = Math.min(5, Math.floor(v.length / 2)); const recent = avg(v.slice(-n)); const before = avg(v.slice(v.length - n * 2, v.length - n)); return recent - before; }
 
 export default function StatsScreen() {
-  const { state } = useGameStore();
-  const pid = useGameStore((s) => s.state.playerNationId);
-  const player = useGameStore((s) => s.state.nations[pid]);
+  const state = useGameStore(s => s.state);
+  const pid = state.playerNationId;
+  const player = state.nations[pid];
   const history = state.history.filter((r) => r.nationId === pid);
   if (history.length === 0) return localizeReactTree(<Panel title="统计图表"><p className="dim" style={{ padding: 16 }}>尚无回合数据，推进一步后可见趋势。</p></Panel>);
 

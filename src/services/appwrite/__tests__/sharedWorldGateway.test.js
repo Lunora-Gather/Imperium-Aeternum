@@ -413,6 +413,31 @@ describe('shared world gateway with two rulers and transactional storage', () =>
     expect(f.world().turn).toBe(1);
   });
 
+  it('retains an absent ruler’s choices across seven deadlines without stacking more', async () => {
+    const away = new Date(Date.now() - 2 * 86400000).toISOString();
+    f.write('n02', { ...f.rows.get('n02'), claimedAt: away, lastActiveAt: away });
+    f.write(worldId, { ...f.world(), caretakerEnabled: true, planningWindowSeconds: 86400 });
+    expect(await f.ready('a', 'n01')).toMatchObject({ readyCount: 1, requiredCount: 2 });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      let original;
+      for (let i = 0; i < 7; i++) {
+        const deadline = Date.parse(f.world().planningDeadlineAt);
+        vi.setSystemTime(deadline - 10000);
+        expect((await f.request('a', 'sync_world', 'n01', { baseRevision: f.world().revision })).ok).toBe(true);
+        vi.setSystemTime(deadline + 1000);
+        expect((await f.schedule()).results[0].resolved).toBe(true);
+        const next = JSON.parse(f.files.get(f.world().snapshotFileId));
+        const pending = next.pendingEvents.filter(e => e.nationId === 'n02');
+        original ??= pending;
+        expect(pending).toEqual(original);
+      }
+      expect(original.length).toBeGreaterThan(0);
+      expect(f.world().turn).toBe(7);
+      expect((await f.ready('b', 'n02')).message).toContain('待决事件');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('recovers old queues, applies each choice once and preserves the other ruler’s pending choice', async () => {
     const state = JSON.parse(f.files.get(f.initialFileId));
     const famine = (nationId) => ({ nationId, eventId: 'evt_famine' });

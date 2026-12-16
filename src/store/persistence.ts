@@ -7,7 +7,7 @@ import { SAVE_VERSION } from '../types/game';
 import { derivePolicyMods } from '../engine/politics';
 import { cloneGameState } from '../engine/stateClone';
 import { entitySequenceFromId } from '../utils/id';
-import { EVENT_BY_ID } from '../data/events';
+import { EVENT_BY_ID, trimEventHistory } from '../engine/events';
 import { prepareGameState } from '../gameplay/prepareGameState';
 
 // B3: 5 槽位存档（槽位 0 = 自动存档，1-4 = 手动）
@@ -220,19 +220,7 @@ export function compactGameStateForSave(gs: GameState): GameState {
 // Only pass a private copy: compaction trims its persisted history in place.
 function compactNormalizedGameState(compact: GameState): GameState {
   compact.history = (compact.history ?? []).slice(-10);
-  // Older saves sometimes recorded unique events only in the rolling event log.
-  const recorded = new Set(compact.eventCooldowns.filter(e => EVENT_BY_ID[e.eventId]?.unique)
-    .map(e => `${e.nationId ?? compact.playerNationId}|${e.eventId}`));
-  for (const event of compact.triggeredEvents) {
-    if (!EVENT_BY_ID[event.eventId]?.unique) continue;
-    const nationId = event.nationId ?? compact.playerNationId;
-    const key = `${nationId}|${event.eventId}`;
-    if (!recorded.has(key) && compact.nations[nationId]) {
-      compact.eventCooldowns.push({ nationId, eventId: event.eventId, lastTriggeredTurn: event.turn });
-      recorded.add(key);
-    }
-  }
-  compact.triggeredEvents = compact.triggeredEvents.slice(-1000);
+  trimEventHistory(compact);
   compact.eventCooldowns = (compact.eventCooldowns ?? []).filter((entry) => {
     const event = EVENT_BY_ID[entry.eventId];
     return !!event && (event.unique || compact.turn - entry.lastTriggeredTurn < event.cooldown);
@@ -295,6 +283,27 @@ export function recoverMigratedSave(migrated: SaveGame): SaveGame {
 
 export type SlotSaveResult = { ok: true; sizeKB: number; stored: string; raw: string } | { ok: false; error: string };
 
+const autoSlotSubscribers = new Set<() => void>();
+
+// The browser only sends storage events to other tabs. Same-tab writes must
+// also refresh the Load button and the onboarding checklist, even without a log.
+export function watchAutoSlot(refresh: () => void): () => void {
+  autoSlotSubscribers.add(refresh);
+  const stop = watchOtherTabSaves(refresh);
+  return () => {
+    autoSlotSubscribers.delete(refresh);
+    stop();
+  };
+}
+
+function notifyAutoSlot(slot: number) {
+  if (slot === AUTO_SLOT) {
+    for (const refresh of autoSlotSubscribers) {
+      try { refresh(); } catch (error) { console.error('存档状态刷新失败', error); }
+    }
+  }
+}
+
 export function watchOtherTabSaves(refresh: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
     if (event.storageArea === window.localStorage && (event.key === null || event.key.startsWith(STORAGE_KEY_BASE + '-'))) refresh();
@@ -323,6 +332,7 @@ export function saveGameToSlot(state: GameState, slot: number, expectedRaw?: Exp
       return { ok: false, error: SLOT_CHANGED };
     }
     localStorage.setItem(SLOT_KEY(slot), stored);
+    notifyAutoSlot(slot);
     return { ok: true, sizeKB, stored, raw };
   } catch (e) {
     const msg = (e instanceof DOMException && e.name === 'QuotaExceededError') ? '浏览器空间已满，无法存档。请释放空间后重试。' : `存档失败：${(e as Error).message}`;
@@ -383,6 +393,7 @@ export function importSaveGameToSlot(slot: number, raw: string, expectedRaw?: Ex
       return { ok: false, conflict: true, error: SLOT_CHANGED };
     }
     localStorage.setItem(SLOT_KEY(slot), stored);
+    notifyAutoSlot(slot);
     return { ok: true, state: recovered.gameState, raw: serialized.raw };
   } catch (error) {
     return { ok: false, error: `云存档导入失败：${(error as Error).message}` };
@@ -401,6 +412,7 @@ export function loadSlotCheckpoint(slot: number, expectedStored?: string | null)
         const stored = encodeLocalSave(raw, bytes);
         if (stored !== read.stored && slotStorageValue(slot) === read.stored) {
           localStorage.setItem(SLOT_KEY(slot), stored);
+          notifyAutoSlot(slot);
           storedVersion = stored;
         }
       }
@@ -442,6 +454,7 @@ export function deleteSlot(slot: number, expectedRaw?: ExpectedSlot): boolean {
     if (!validSlot(slot) || typeof localStorage === 'undefined') return false;
     if (!slotMatches(slot, expectedRaw)) return false;
     localStorage.removeItem(SLOT_KEY(slot));
+    notifyAutoSlot(slot);
     return true;
   } catch { return false; }
 }

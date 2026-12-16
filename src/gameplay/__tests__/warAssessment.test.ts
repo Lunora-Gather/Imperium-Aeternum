@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../../engine/init';
-import { assessWar } from '../warAssessment';
+import { assessWar } from '../../engine/warAssessment';
 
 function firstEnemyProvince(state = createInitialState()) {
   const target = Object.values(state.provinces).find((p) => p.ownerId !== state.playerNationId)!;

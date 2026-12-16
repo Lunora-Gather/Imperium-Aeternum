@@ -4,9 +4,11 @@
 import type { GameState, TurnReport } from '../types/game';
 import { applyAmbitionsAfterTurn } from './ambitions';
 import { detectMilestones } from '../engine/chronicle';
-import { nationWarnings, processTurn, yearEndChanges } from '../engine/turn';
+import { type EnginePhase, nationWarnings, processTurn, yearEndChanges } from '../engine/turn';
 import { sanitizeTurnSnapshot } from './stateHygiene';
-import { applyAIStrategy, applyPlayerFocus } from './strategyFocus';
+import { applyAIStrategy } from './strategyFocus';
+import { applyPlayerFocus } from '../engine/playerFocus';
+import { reviewPledge } from './publicPledge';
 import { reviewBorderPact } from './borderPact';
 import { offerGrainBudget } from './campaignDecisions';
 import { settleNationalPurpose } from './nationalPurpose';
@@ -18,8 +20,10 @@ export interface TurnPipelineResult {
   notes: string[];
 }
 
-export function advanceTurnPipeline(state: GameState): TurnPipelineResult {
-  const turn = processTurn(state, { deferNationalMilestones: true });
+export type TurnPhase = EnginePhase | 'strategy' | 'report';
+
+export function advanceTurnPipeline(state: GameState, onPhase?: (phase: TurnPhase) => void): TurnPipelineResult {
+  const turn = processTurn(state, { deferNationalMilestones: true, onPhase });
   const initialWarnings = nationWarnings(turn.state.nations[turn.state.playerNationId]);
   const purpose = settleNationalPurpose(turn.state);
   const ambition = applyAmbitionsAfterTurn(purpose.state);
@@ -40,6 +44,8 @@ export function advanceTurnPipeline(state: GameState): TurnPipelineResult {
     }
   }
 
+  reviewPledge(next, state);
+  onPhase?.('strategy');
   const finalState = sanitizeTurnSnapshot(next);
   const id = finalState.playerNationId;
   const report = finalState.lastReport ?? turn.report;
@@ -49,5 +55,6 @@ export function advanceTurnPipeline(state: GameState): TurnPipelineResult {
   finalState.lastReport = finalReport;
   finalState.history = finalState.history.map((entry) => entry.turn === finalReport.turn && entry.nationId === id ? finalReport : entry);
   detectMilestones(finalState, state);
+  onPhase?.('report');
   return { state: finalState, report: finalReport, notes };
 }

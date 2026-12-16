@@ -1,4 +1,4 @@
-import { operatingNet } from './reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 // V29 回合后复盘：把年报变化转成年度结论、改善项、恶化项和下一年重点。
 // 纯函数，不改 GameState。
 

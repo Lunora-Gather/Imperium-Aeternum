@@ -1,4 +1,4 @@
-import type { GameState, NationalTendency } from '../types/game';
+import type { GameState, NationalTendency, Province } from '../types/game';
 import { clamp } from '../utils/math';
 import { allocateEntityId } from '../utils/id';
 import { mulberry32 } from '../utils/random';
@@ -6,21 +6,26 @@ import { addChronicle } from './chronicle';
 import { provincesOf } from './init';
 import { relocateArmy } from './military';
 
+export function atRebellionThreshold(province: Province): boolean {
+  const suppression = Math.min(60, Math.floor(province.garrison / 50) * 20);
+  return province.terrain !== 'ocean' && province.rebellionRisk - suppression >= 100;
+}
+
 /**
  * 处理引擎级失败与叛乱后果。
  * 成功条件由 gameplay/ambitions 按剧本体量统一判定。
  */
-export function resolveFailuresAndRebellions(state: GameState, playerId: string, startingCapital = state.nations[playerId]?.capital): void {
-  if (state.victory.type) return;
+export function resolveFailuresAndRebellions(state: GameState, playerId: string, startingCapital = state.nations[playerId]?.capital): string[] {
+  if (state.victory.type) return [];
   const player = state.nations[playerId];
-  if (!player) return;
+  if (!player) return [];
   const provinces = provincesOf(playerId, state.provinces);
 
   if (player.resources.gold <= 0) {
     state.bankruptTurns += 1;
     if (state.bankruptTurns >= 3) {
       state.victory.type = 'fail_bankrupt';
-      return;
+      return [];
     }
   } else state.bankruptTurns = 0;
 
@@ -28,27 +33,23 @@ export function resolveFailuresAndRebellions(state: GameState, playerId: string,
     state.lowStabilityTurns += 1;
     if (state.lowStabilityTurns >= 3) {
       state.victory.type = 'fail_collapse';
-      return;
+      return [];
     }
   } else state.lowStabilityTurns = 0;
 
   if (startingCapital && state.provinces[startingCapital]?.ownerId !== playerId) {
     state.victory.type = 'fail_capital_lost';
-    return;
+    return [];
   }
   if (player.government.legitimacy <= 0) {
     state.victory.type = 'fail_legitimacy';
-    return;
+    return [];
   }
 
-  const rebelProvinces = provinces.filter((province) => {
-    if (province.terrain === 'ocean' || province.rebellionRisk < 100) return false;
-    const suppression = Math.min(60, Math.floor(province.garrison / 50) * 20);
-    return province.rebellionRisk - suppression >= 100;
-  });
+  const rebelProvinces = provinces.filter(atRebellionThreshold);
   if (rebelProvinces.length >= 5) {
     state.victory.type = 'fail_split';
-    return;
+    return [];
   }
 
   const rebellionRng = mulberry32(state.seed ^ (state.turn * 7919));
@@ -114,7 +115,7 @@ export function resolveFailuresAndRebellions(state: GameState, playerId: string,
     }
   }
 
-  if (!newRebels.length) return;
+  if (!newRebels.length) return [];
   if (state.provinces[player.capital]?.ownerId !== playerId) {
     state.victory.type = 'fail_capital_lost';
     const fallback = provinces.find(p => p.ownerId === playerId && p.terrain !== 'ocean');
@@ -144,4 +145,5 @@ export function resolveFailuresAndRebellions(state: GameState, playerId: string,
       actorId: playerId,
     });
   }
+  return rebelProvinces.map(province => province.id);
 }

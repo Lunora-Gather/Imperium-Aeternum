@@ -1,8 +1,10 @@
+import type { ScenarioOpening } from '../data/scenarios';
 import type { GameState, PendingDecision, Nation } from '../types/game';
 import { allocateEntityId } from '../utils/id';
 import { addChronicle } from '../engine/chronicle';
 import { peacefulRelationPair } from '../engine/diplomacy';
 import { EVENT_BY_ID } from '../data/events';
+import { isPledgeEvent, settlePledge, validPledgeDecision } from './publicPledge';
 import { RENEWAL_EVENT, renewBorderPact, renewalBlocker } from './borderPact';
 import { recordDiplomaticIncident } from './diplomaticMemory';
 
@@ -13,21 +15,23 @@ function tradingNeighbor(state: GameState, nation: Nation) {
 }
 
 /** Called only for a newly selected scenario. Loading a save never replays its opening. */
-export function openScenarioCouncil(state: GameState) {
+export function openScenarioCouncil(state: GameState, { trade, event }: ScenarioOpening) {
   const nation = state.nations[state.playerNationId];
-  if (state.scenarioId === 'w8_indianocean') {
-    nation.resources.influence = Math.max(30, nation.resources.influence);
+  if (trade) {
+    nation.resources.influence = Math.max(trade.minInfluence, nation.resources.influence);
     const neighbor = tradingNeighbor(state, nation);
     if (neighbor) {
       for (const r of state.relations) {
-        if ((r.from === nation.id && r.to === neighbor) || (r.to === nation.id && r.from === neighbor)) r.relation = Math.max(0, r.relation);
+        if ((r.from === nation.id && r.to === neighbor) || (r.to === nation.id && r.from === neighbor)) r.relation = Math.max(trade.minRelation, r.relation);
       }
     }
   }
-  if (state.scenarioId === 'eastasia') state.pendingEvents.push({ nationId: nation.id, eventId: 'evt_eastern_reform' });
-  if (state.scenarioId === 'w3_eastasia') {
+  if (!event) return;
+  if (event.needsPartner) {
     const partnerId = tradingNeighbor(state, nation);
-    if (partnerId) state.pendingEvents.push({ nationId: nation.id, eventId: 'evt_eastern_envoy', partnerId });
+    if (partnerId) state.pendingEvents.push({ nationId: nation.id, eventId: event.id, partnerId });
+  } else {
+    state.pendingEvents.push({ nationId: nation.id, eventId: event.id });
   }
 }
 
@@ -48,6 +52,8 @@ export function offerGrainBudget(state: GameState) {
 }
 
 export function decisionBlocker(state: GameState, pending: PendingDecision, option: number): string | null {
+  if (!validPledgeDecision(state, pending.nationId, pending.eventId)) return '提议已失效';
+  if (pending.eventId === 'evt_pledge_broken' && option === 1 && state.nations[pending.nationId].resources.gold < 60) return '金不足';
   if (pending.eventId === RENEWAL_EVENT && option === 0) return renewalBlocker(state, pending);
   const needsPartner = option === 0 && (pending.eventId === 'evt_eastern_envoy' || pending.eventId === 'evt_grain_budget');
   if (needsPartner && (!pending.partnerId || !peacefulRelationPair(state, pending.nationId, pending.partnerId))) return '提议已失效';
@@ -64,7 +70,9 @@ export function decisionBlocker(state: GameState, pending: PendingDecision, opti
 export function settleCampaignDecision(state: GameState, pending: PendingDecision, option: number) {
   const nation = state.nations[pending.nationId];
   let detail: string | undefined;
-  if (pending.eventId === 'evt_eastern_envoy' && option === 0 && pending.partnerId) {
+  if (isPledgeEvent(pending.eventId)) {
+    settlePledge(state, pending.eventId, option);
+  } else if (pending.eventId === 'evt_eastern_envoy' && option === 0 && pending.partnerId) {
     state.diplomaticAccords.push({ id: allocateEntityId(state, 'accord'), partyA: nation.id, partyB: pending.partnerId,
       agenda: 'security', strength: 1, tradeYears: 0, startedTurn: state.turn, expiresTurn: state.turn + 5 });
     recordDiplomaticIncident(state, pending.partnerId, nation.id, 'alliance', 8, '签下五年约书');

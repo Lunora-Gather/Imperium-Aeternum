@@ -1,6 +1,6 @@
 {
   "name": "imperium-aeternum",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,7 @@
     "pages:build": "vite build",
     "check:bundle": "tsx scripts/check-build-size.ts",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",
     "test:e2e:cloud": "node --import tsx scripts/cloud-save-e2e.mjs",
     "test:e2e:campaign": "node --import tsx scripts/safari-campaign-e2e.mjs --webkit",
@@ -24,6 +24,7 @@
     "test:stability": "vitest run src/engine/__tests__/turnStability.test.ts src/store/__tests__/persistenceRoundtrip.test.ts src/store/__tests__/gameStorePipeline.test.ts src/gameplay/__tests__/dashboardStability.test.ts src/gameplay/__tests__/turnPipeline.test.ts src/gameplay/__tests__/stateInvariants.test.ts src/gameplay/__tests__/playerActions.test.ts src/gameplay/__tests__/eventQueueIntegration.test.ts",
     "test:invariants": "vitest run src/gameplay/__tests__/turnPipeline.test.ts src/gameplay/__tests__/stateInvariants.test.ts src/gameplay/__tests__/stateHygiene.test.ts",
     "simulate:stability": "tsx scripts/simulate-stability.ts",
+    "simulate:profile": "tsx scripts/simulate-stability.ts 50 --profile",
     "simulate:benchmark": "tsx scripts/simulate-stability.ts --samples=5",
     "simulate:long": "tsx scripts/simulate-stability.ts 60 --samples=2",
     "test:targeted": "vitest run src/gameplay/__tests__/commandExecutionPlan.test.ts src/gameplay/__tests__/actionPlanSummary.test.ts src/gameplay/__tests__/strategicHq.test.ts src/gameplay/__tests__/dashboardCommandGroups.test.ts src/gameplay/__tests__/governorAdvisor.test.ts src/gameplay/__tests__/releaseReadiness.test.ts src/gameplay/__tests__/onboardingCoach.test.ts src/gameplay/__tests__/economyAdvisor.test.ts src/gameplay/__tests__/diplomacyAdvisor.test.ts src/gameplay/__tests__/turnRiskCenter.test.ts src/gameplay/__tests__/warAssessment.test.ts src/gameplay/__tests__/warPreview.test.ts src/gameplay/__tests__/warOpportunityAdvisor.test.ts src/gameplay/__tests__/aiWarDecision.test.ts src/gameplay/__tests__/aiWarActionAdapter.test.ts src/engine/__tests__/aiWarPlannerIntegration.test.ts",

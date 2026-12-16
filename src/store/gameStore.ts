@@ -3,61 +3,54 @@ import { queueCloudSaveUpload } from '../gameplay/cloudSyncCoordinator';
 // 目标：保留页面接口，降低大文件维护风险，避免选国/回退/行动点状态卡死。
 
 import { create } from 'zustand';
-import type { GameState, Nation, StrategyFocusId, SummitAgenda, SummitStance, TurnReport } from '../types/game';
-import { createInitialState, createWorldState } from '../engine/init';
+import type { GameState, TurnReport } from '../types/game';
+import { createInitialState } from '../engine/init';
 import { hasSave, clearAllSaves, saveGameToSlot, loadSlotCheckpoint, slotStorageValue, deleteSlot, type ExpectedSlot, type SlotSaveResult, type snapshotSaveList } from './persistence';
-import { PLAYER_ID } from '../data/nations';
-import type { PolicyId } from '../data/policies';
-import { openScenarioCouncil } from '../gameplay/campaignDecisions';
+import { createScenarioState } from '../gameplay/createScenarioState';
 import { advanceTurnPipeline, prepareGameState } from '../gameplay/turnPipeline';
-import {
-  appeaseFactionAction,
-  buildAction,
-  culturalExportAction,
-  conveneDiplomaticSummitAction,
-  declareWarAction,
-  demolishBuildingAction,
-  developProvinceAction,
-  dynasticMarriageAction,
-  embargoTradeRouteAction,
-  enactLawAction,
-  enactPolicyAction,
-  espionageAction,
-  establishTradeRouteAction,
-  formAllianceAction,
-  formTradeAction,
-  improveRelationAction,
-  makePeaceAction,
-  moveArmyAction,
-  negotiateRebellionAction,
-  recruitAction,
-  researchAction,
-  setTaxRateAction,
-  suppressRebellionAction,
-  upgradeBuildingAction,
-} from '../gameplay/actions';
-import type { GameActionResult, ProvinceDevelopmentKind, SpyKind } from '../gameplay/actions';
+import type { PlayerActions } from '../gameplay/playerCommands';
+import { bindPlayerActions } from './commandDispatch';
 import { sharedNationView } from '../shared-world/nationView';
-import type { SharedWorldInstance } from '../shared-world/types';
-import { findScenario, RANDOM_SCENARIO_REGIONS } from './scenarioCatalog';
-import { resolvePendingEventChoice } from '../gameplay/pendingEventResolution';
-import type { ScenarioId } from './scenarioCatalog';
-import { currentSharedSession, enqueueSharedCommand, pendingSharedOrders, sharedOrderFailures, recordSharedOrderFailure, useSharedWorldSessionStore } from './sharedWorldSessionStore';
-export { SCENARIOS } from './scenarioCatalog';
-export type { ScenarioDef, ScenarioId } from './scenarioCatalog';
+import { findScenario, type ScenarioId } from '../data/scenarios';
+import { currentSharedSession, enqueueSharedCommand, pendingSharedOrders, sharedOrderFailures, useSharedWorldSessionStore } from './sharedWorldSessionStore';
+export { SCENARIOS } from '../data/scenarios';
+export type { ScenarioDef, ScenarioId } from '../data/scenarios';
 
-export interface GameStore { state: GameState; log: string[]; logSeq: number; justProcessedTurn: boolean; scene: 'menu' | 'playing'; returnTab: string | null; setReturnTab: (t: string | null) => void; pendingProvinceId: string | null; setPendingProvince: (id: string | null) => void; pendingTab: string | null; jumpToTab: (tab: string) => void; consumePendingTab: () => void; startScenario: (id: ScenarioId, nationId?: string) => void; startWithNation: (nationId: string) => void; startSharedWorld: (state: GameState, nationId: string, worldName: string) => void; backToMenu: () => void; newGame: () => void; load: () => boolean; save: () => SlotSaveResult; clearSave: () => void; hasSave: () => boolean; saveToSlot: (slot: number, expectedRaw?: ExpectedSlot) => SlotSaveResult; loadFromSlot: (slot: number, expectedStored?: string | null) => boolean; deleteSlotSave: (slot: number, expectedRaw?: ExpectedSlot) => void; nextTurn: () => TurnReport | null; continueLegacy: () => boolean; clearTurnFlag: () => void; setStrategyFocus: (id: StrategyFocusId) => void; setTaxRate: (rate: number) => void; appeaseFaction: (factionId: string) => boolean; build: (provinceId: string, buildingDefId: string) => boolean; recruit: (provinceId: string, count: number) => boolean; research: (techId: string) => boolean; improveRelation: (target: string) => boolean; formTrade: (target: string) => boolean; formAlliance: (target: string) => boolean; conveneDiplomaticSummit: (target: string, agenda: SummitAgenda, stance: SummitStance) => boolean; espionage: (target: string, kind: SpyKind) => boolean; dynasticMarriage: (target: string) => boolean; culturalExport: (target: string) => boolean; declareWar: (target: string, provinceId: string) => boolean; makePeace: (warId: string) => boolean; moveArmy: (armyId: string, toProvinceId: string) => boolean; enactPolicy: (policyId: PolicyId) => boolean; enactLaw: (lawId: string) => boolean; establishTradeRoute: (routeId: string) => boolean; embargoTradeRoute: (routeId: string) => boolean; developProvince: (provinceId: string, kind: ProvinceDevelopmentKind) => boolean; upgradeBuilding: (provinceId: string, buildingInstanceId: string) => boolean; demolishBuilding: (provinceId: string, buildingInstanceId: string) => boolean; suppressRebellion: () => boolean; negotiateRebellion: () => boolean; logMsg: (msg: string) => void; }
-
-export interface GameStore { resolveEvent: (eventId: string, optionIndex: number) => boolean }
+export interface GameStore extends PlayerActions {
+  state: GameState;
+  log: string[];
+  logSeq: number;
+  justProcessedTurn: boolean;
+  scene: 'menu' | 'playing';
+  returnTab: string | null;
+  setReturnTab: (t: string | null) => void;
+  pendingProvinceId: string | null;
+  setPendingProvince: (id: string | null) => void;
+  pendingTab: string | null;
+  jumpToTab: (tab: string) => void;
+  consumePendingTab: () => void;
+  startScenario: (id: ScenarioId, nationId?: string) => void;
+  startWithNation: (nationId: string) => void;
+  startSharedWorld: (state: GameState, nationId: string, worldName: string) => void;
+  backToMenu: () => void;
+  newGame: () => void;
+  load: () => boolean;
+  save: () => SlotSaveResult;
+  clearSave: () => void;
+  hasSave: () => boolean;
+  saveToSlot: (slot: number, expectedRaw?: ExpectedSlot) => SlotSaveResult;
+  loadFromSlot: (slot: number, expectedStored?: string | null) => boolean;
+  deleteSlotSave: (slot: number, expectedRaw?: ExpectedSlot) => void;
+  nextTurn: () => TurnReport | null;
+  continueLegacy: () => boolean;
+  clearTurnFlag: () => void;
+  logMsg: (msg: string) => void;
+}
 
 let pendingScenario: { id: ScenarioId; seed: number } | null = null;
-function pid(s: GameState): string { return s.playerNationId || PLAYER_ID; }
-function playerOf(s: GameState): Nation { return s.nations[pid(s)]; }
 function log(get: () => GameStore, msg: string) { get().logMsg(msg); }
-function applyChallenge(state: GameState) { const p = playerOf(state); p.resources.gold = Math.min(p.resources.gold, 120); p.resources.food = Math.min(p.resources.food, 180); p.government.stability = Math.min(p.government.stability, 35); p.government.legitimacy = Math.min(p.government.legitimacy, 45); p.government.corruption = Math.max(p.government.corruption, 45); Object.values(state.provinces).filter((x) => x.ownerId === p.id).forEach((prov) => { prov.unrest = Math.max(prov.unrest, 35); prov.rebellionRisk = Math.max(prov.rebellionRisk, 25); }); }
-const FOCUS_LABELS: Record<StrategyFocusId, string> = { balance: '均衡', stability: '安民', prosperity: '富国', military: '强军', diplomacy: '睦邻', reform: '改革' };
 
-type StoreSet = (partial: Partial<GameStore> | ((state: GameStore) => Partial<GameStore>)) => void;
+export type StoreSet = (partial: Partial<GameStore> | ((state: GameStore) => Partial<GameStore>)) => void;
 let autoVersion: string | null = null;
 let ownsAutoSlot = false;
 const checkpoints = new WeakMap<GameState, { slot: number; stored: string }>();
@@ -137,7 +130,6 @@ function restoreLocalSlot(get: () => GameStore, set: StoreSet, slot?: number, ex
   return true;
 }
 
-type SharedAction = { commandType: 'domestic_action' | 'diplomatic_action' | 'military_action'; action: string; args: unknown[] };
 function hasCurrentCheckpoint(state: GameState): boolean {
   const saved = checkpoints.get(state);
   try { return !!saved && slotStorageValue(saved.slot) === saved.stored; }
@@ -179,55 +171,13 @@ export function watchCampaignExit() {
 }
 
 
-function commitAction(get: () => GameStore, set: StoreSet, apply: (state: GameState) => GameActionResult, sharedAction: SharedAction): boolean {
-  const session = useSharedWorldSessionStore.getState().session;
-  const state = get().state;
-  if (session && state.nations[session.nationId]?.defeated) return false;
-  if (state.victory.type && !session) {
-    log(get, '本局已结束，请查看结局或读取存档。');
-    return false;
-  }
-  const result = apply(state);
-  if (result.ok) {
-    const ended = result.state.victory.type && !session;
-    set({ state: result.state, ...(ended && { pendingTab: 'dashboard' }) });
-  }
-  result.messages.forEach((message) => log(get, message));
-  if (result.ok && session) {
-    void enqueueSharedCommand(session, async (current) => {
-      const applySnapshot = (res: { world: SharedWorldInstance; state: GameState; ready?: boolean }) => {
-        const state = useSharedWorldSessionStore.getState().update(res.world, res.state, res.ready);
-        if (state) set({ state, ...(state.turn > current.turn && { justProcessedTurn: true }) });
-      };
-      try {
-        const { submitSharedWorldAction } = await import('../services/appwrite/sharedWorldService');
-        if (!currentSharedSession(current)) return;
-        const response = await submitSharedWorldAction(current.worldId, current.nationId, current.revision, sharedAction.commandType, sharedAction.action, sharedAction.args);
-        if (!currentSharedSession(current)) return;
-        applySnapshot(response);
-      } catch (error) {
-        if (!currentSharedSession(current)) return;
-        log(get, error instanceof Error ? `共享行动未同步：${error.message}` : '共享行动同步失败');
-        try {
-          const { enterSharedWorld } = await import('../services/appwrite/sharedWorldService');
-          if (!currentSharedSession(current)) return;
-          const refreshed = await enterSharedWorld(current.worldId, current.nationId);
-          if (!currentSharedSession(current)) return;
-          applySnapshot(refreshed);
-        } catch {
-          const confirmed = currentSharedSession(current);
-          if (confirmed) set({ state: confirmed.state });
-        } finally {
-          recordSharedOrderFailure(current);
-        }
-      }
-    }).catch(error => { if (currentSharedSession(session)) log(get, error.message); });
-  }
-  return result.ok;
-}
-
 export const useGameStore = create<GameStore>((set, get) => ({
-  state: createInitialState(), log: [], logSeq: 0, justProcessedTurn: false, scene: 'menu', returnTab: null, setReturnTab: (t) => set({ returnTab: t }), pendingProvinceId: null, setPendingProvince: (id) => set({ pendingProvinceId: id }), pendingTab: null, jumpToTab: (tab) => set({ pendingTab: tab }), consumePendingTab: () => set({ pendingTab: null }),
+  state: createInitialState(), log: [], logSeq: 0, justProcessedTurn: false, scene: 'menu',
+  returnTab: null, pendingProvinceId: null, pendingTab: null,
+  setReturnTab: (returnTab) => set({ returnTab }),
+  setPendingProvince: (pendingProvinceId) => set({ pendingProvinceId }),
+  jumpToTab: (pendingTab) => set({ pendingTab }),
+  consumePendingTab: () => set({ pendingTab: null }),
   startScenario: (id, nationId) => {
     const scenario = findScenario(id);
     const seed = pendingScenario?.id === id ? pendingScenario.seed : Math.floor(Math.random() * 1e9);
@@ -240,20 +190,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       log(get, '该邦国不在当前剧本中，请重新选择。');
       return;
     }
-    const regions = id === 'w7_random'
-      ? [...RANDOM_SCENARIO_REGIONS[seed % RANDOM_SCENARIO_REGIONS.length]]
-      : scenario.regionFilter;
-    const state = id === 'classic' || id === 'challenge_survival'
-      ? createInitialState()
-      : createWorldState(seed, nationId, regions);
+    const state = createScenarioState(scenario, seed, nationId);
     if (nationId && state.playerNationId !== nationId) {
       log(get, '该邦国不在当前剧本中，请重新选择。');
       return;
     }
     beginLocalCampaign();
-    state.scenarioId = id;
-    openScenarioCouncil(state);
-    if (id === 'challenge_survival') applyChallenge(state);
     pendingScenario = null;
     useSharedWorldSessionStore.getState().leave();
     set({
@@ -333,43 +275,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     return true;
   },
   clearTurnFlag: () => set({ justProcessedTurn: false }),
-  setStrategyFocus: (focus) => {
-    if ((get().state.strategyFocus ?? 'balance') === focus) return;
-    commitAction(get, set, (state) => ({
-      ok: true, state: { ...state, strategyFocus: focus }, messages: [`国策焦点改为：${FOCUS_LABELS[focus]}`],
-    }), { commandType: 'domestic_action', action: 'set_strategy_focus', args: [focus] });
-  },
-  setTaxRate: (rate) => { commitAction(get, set, (state) => setTaxRateAction(state, rate), { commandType: 'domestic_action', action: 'set_tax_rate', args: [rate] }); },
-  appeaseFaction: (factionId) => commitAction(get, set, (state) => appeaseFactionAction(state, factionId), { commandType: 'domestic_action', action: 'appease_faction', args: [factionId] }),
-  build: (provinceId, buildingDefId) => commitAction(get, set, (state) => buildAction(state, provinceId, buildingDefId), { commandType: 'domestic_action', action: 'build', args: [provinceId, buildingDefId] }),
-  recruit: (provinceId, count) => commitAction(get, set, (state) => recruitAction(state, provinceId, count), { commandType: 'military_action', action: 'recruit', args: [provinceId, count] }),
-  research: (techId) => commitAction(get, set, (state) => researchAction(state, techId), { commandType: 'domestic_action', action: 'research', args: [techId] }),
-  improveRelation: (target) => commitAction(get, set, (state) => improveRelationAction(state, target), { commandType: 'diplomatic_action', action: 'improve_relation', args: [target] }),
-  formTrade: (target) => commitAction(get, set, (state) => formTradeAction(state, target), { commandType: 'diplomatic_action', action: 'form_trade', args: [target] }),
-  formAlliance: (target) => commitAction(get, set, (state) => formAllianceAction(state, target), { commandType: 'diplomatic_action', action: 'form_alliance', args: [target] }),
-  conveneDiplomaticSummit: (target, agenda, stance) => commitAction(get, set, (state) => conveneDiplomaticSummitAction(state, target, agenda, stance), { commandType: 'diplomatic_action', action: 'summit', args: [target, agenda, stance] }),
-  espionage: (target, kind) => commitAction(get, set, (state) => espionageAction(state, target, kind), { commandType: 'diplomatic_action', action: 'espionage', args: [target, kind] }),
-  dynasticMarriage: (target) => commitAction(get, set, (state) => dynasticMarriageAction(state, target), { commandType: 'diplomatic_action', action: 'dynastic_marriage', args: [target] }),
-  culturalExport: (target) => commitAction(get, set, (state) => culturalExportAction(state, target), { commandType: 'diplomatic_action', action: 'cultural_export', args: [target] }),
-  declareWar: (target, provinceId) => commitAction(get, set, (state) => declareWarAction(state, target, provinceId), { commandType: 'military_action', action: 'declare_war', args: [target, provinceId] }),
-  makePeace: (warId) => commitAction(get, set, (state) => makePeaceAction(state, warId, !!useSharedWorldSessionStore.getState().session), { commandType: 'military_action', action: 'make_peace', args: [warId] }),
-  moveArmy: (armyId, toProvinceId) => commitAction(get, set, (state) => moveArmyAction(state, armyId, toProvinceId), { commandType: 'military_action', action: 'move_army', args: [armyId, toProvinceId] }),
-  enactPolicy: (policyId) => commitAction(get, set, (state) => enactPolicyAction(state, policyId), { commandType: 'domestic_action', action: 'enact_policy', args: [policyId] }),
-  enactLaw: (lawId) => commitAction(get, set, (state) => enactLawAction(state, lawId), { commandType: 'domestic_action', action: 'enact_law', args: [lawId] }),
-  establishTradeRoute: (routeId) => commitAction(get, set, (state) => establishTradeRouteAction(state, routeId), { commandType: 'domestic_action', action: 'establish_trade_route', args: [routeId] }),
-  embargoTradeRoute: (routeId) => commitAction(get, set, (state) => embargoTradeRouteAction(state, routeId), { commandType: 'domestic_action', action: 'embargo_trade_route', args: [routeId] }),
-  developProvince: (provinceId, kind: ProvinceDevelopmentKind) => commitAction(get, set, (state) => developProvinceAction(state, provinceId, kind), { commandType: 'domestic_action', action: 'develop_province', args: [provinceId, kind] }),
-  upgradeBuilding: (provinceId, buildingInstanceId) => commitAction(get, set, (state) => upgradeBuildingAction(state, provinceId, buildingInstanceId), { commandType: 'domestic_action', action: 'upgrade_building', args: [provinceId, buildingInstanceId] }),
-  demolishBuilding: (provinceId, buildingInstanceId) => commitAction(get, set, (state) => demolishBuildingAction(state, provinceId, buildingInstanceId), { commandType: 'domestic_action', action: 'demolish_building', args: [provinceId, buildingInstanceId] }),
-  suppressRebellion: () => commitAction(get, set, (state) => suppressRebellionAction(state), { commandType: 'domestic_action', action: 'suppress_rebellion', args: [] }),
-  negotiateRebellion: () => commitAction(get, set, (state) => negotiateRebellionAction(state), { commandType: 'domestic_action', action: 'negotiate_rebellion', args: [] }),
-  resolveEvent: (eventId, optionIndex) => commitAction(get, set, (state) => {
-    const result = resolvePendingEventChoice(state, state.playerNationId, eventId, optionIndex);
-    return {
-      ok: result.resolved,
-      state: result.state,
-      messages: result.resolved ? [`事件 ${result.eventTitle}：选择「${result.optionText}」`] : [],
-    };
-  }, { commandType: 'domestic_action', action: 'resolve_event', args: [eventId, optionIndex] }),
+  ...bindPlayerActions(get, set),
   logMsg: (msg) => set((s) => ({ log: [...s.log.slice(-30), msg], logSeq: s.logSeq + 1 })),
 }));

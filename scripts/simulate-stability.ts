@@ -1,7 +1,8 @@
+import { createPhaseProfiler } from '../src/utils/perf';
 import { createInitialState, createWorldState } from '../src/engine/init';
 import { auditStateInvariants } from '../src/gameplay/stateInvariants';
 import { resolvePendingEventChoice } from '../src/gameplay/pendingEventResolution';
-import { advanceTurnPipeline, prepareGameState } from '../src/gameplay/turnPipeline';
+import { type TurnPhase, advanceTurnPipeline, prepareGameState } from '../src/gameplay/turnPipeline';
 import { analyzeCampaignReports } from '../src/gameplay/campaignHealth';
 import type { GameState, TurnReport } from '../src/types/game';
 
@@ -44,6 +45,7 @@ function percentile(values: number[], ratio: number): number {
 
 for (const simulation of cases) {
   const measurements: number[] = [];
+  const profiler = args.includes('--profile') ? createPhaseProfiler<TurnPhase | 'choices'>() : undefined;
   const runs = [];
   let slowestTurn = { sample: 0, turn: 0, ms: 0 };
   for (let sample = 0; sample < sampleCount; sample += 1) {
@@ -60,9 +62,11 @@ for (const simulation of cases) {
         state = { ...state, victory: { type: null } };
       }
       const turnStart = performance.now();
-      const advanced = advanceTurnPipeline(state);
+      profiler?.begin(turnStart);
+      const advanced = advanceTurnPipeline(state, profiler?.record);
       reports.push(advanced.report);
       state = resolvePlayerQueue(advanced.state);
+      profiler?.record('choices');
       const ms = performance.now() - turnStart;
       measurements.push(ms);
       if (ms > slowestTurn.ms) slowestTurn = { sample: sample + 1, turn: state.turn, ms };
@@ -98,6 +102,10 @@ for (const simulation of cases) {
       max: Math.round(slowestTurn.ms),
     },
     slowestTurn: { ...slowestTurn, ms: Math.round(slowestTurn.ms) },
+    phasesMs: profiler && Object.fromEntries([...profiler.samples].map(([phase, times]) => [phase, {
+      avg: Number((times.reduce((sum, ms) => sum + ms, 0) / times.length).toFixed(2)),
+      p95: Number(percentile(times, 0.95).toFixed(2)),
+    }])),
     runs,
   }));
   if (p95 > simulation.budgetMsPerTurn) {

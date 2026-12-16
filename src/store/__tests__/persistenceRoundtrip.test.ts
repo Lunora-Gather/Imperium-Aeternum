@@ -4,10 +4,10 @@ import { advanceTurnPipeline, prepareGameState } from '../../gameplay/turnPipeli
 import { applyEffect } from '../../engine/events';
 import { enactPolicy } from '../../engine/politics';
 import { processTurn } from '../../engine/turn';
-import { clearAllSaves, snapshotSaveList, compactGameStateForSave, loadGameFromSlot, migrate, readSaveGameFromSlot, saveGameToSlot, deleteSlot, storedSlotRaw, importSaveGameToSlot } from '../persistence';
+import { watchAutoSlot, hasSave, clearAllSaves, snapshotSaveList, compactGameStateForSave, loadGameFromSlot, migrate, readSaveGameFromSlot, saveGameToSlot, deleteSlot, storedSlotRaw, importSaveGameToSlot } from '../persistence';
 import { SAVE_VERSION, type SaveGame, type TurnReport } from '../../types/game';
 import { checkpointBeforeUnload, clearCampaignSaves, saveCampaignForExit, useGameStore } from '../gameStore';
-import { operatingNet } from '../../gameplay/reportFinances';
+import { operatingNet } from '../../engine/reportFinances';
 import { allocateEntityId } from '../../utils/id';
 
 class MemoryStorage implements Storage {
@@ -25,6 +25,34 @@ beforeEach(() => {
 });
 
 describe('persistence roundtrip', () => {
+  it('observes committed automatic saves, imports, deletion and other tabs until unsubscribed', () => {
+    const target = Object.assign(new EventTarget(), { localStorage });
+    vi.stubGlobal('window', target);
+    const changes: boolean[] = [];
+    const stop = watchAutoSlot(() => changes.push(hasSave()));
+    try {
+      const state = createInitialState();
+      expect(saveGameToSlot(state, 1).ok).toBe(true);
+      expect(saveGameToSlot(state, 0, 'stale').ok).toBe(false);
+      expect(changes).toEqual([]);
+      expect(saveGameToSlot(state, 0).ok).toBe(true);
+      const raw = storedSlotRaw(0)!;
+      expect(deleteSlot(0)).toBe(true);
+      expect(importSaveGameToSlot(0, raw).ok).toBe(true);
+      localStorage.clear();
+      const clear = Object.assign(new Event('storage'), { key: null, storageArea: localStorage });
+      target.dispatchEvent(clear);
+      expect(changes).toEqual([true, false, true, false]);
+      stop();
+      target.dispatchEvent(clear);
+      expect(saveGameToSlot(state, 0).ok).toBe(true);
+      expect(changes).toHaveLength(4);
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each(['slot', 'all', 'partial'])('can save again after deleting the autosave in this campaign (%s)', mode => {
     const game = useGameStore.getState();
     game.newGame();

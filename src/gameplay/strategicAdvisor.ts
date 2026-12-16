@@ -1,6 +1,6 @@
 import { clamp } from '../utils/math';
 import { economyOutlook } from './economyOutlook';
-import { operatingNet } from './reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 // Strategic Advisor v1 — 帝国总参谋部
 // 统一分析财政、粮食、战争、地方、外交、科技、派系和国运阶段。
 

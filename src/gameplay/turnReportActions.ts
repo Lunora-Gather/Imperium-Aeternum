@@ -1,4 +1,4 @@
-import { operatingNet } from './reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 // V23 年报行动路由：复用统一 NavigationTab 合约，避免跳转目标字符串漂移。
 // 纯函数，供年报页、行动中心、未来快捷行动栏和测试复用。
 

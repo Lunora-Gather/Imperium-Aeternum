@@ -1,9 +1,11 @@
+import { runAITurnPhase } from '../aiTurnPhase';
+import { EVENT_BY_ID, isEventAvailable, rollEvents } from '../events';
 import { describe, expect, it } from 'vitest';
 import { createInitialState, createWorldState } from '../init';
 import { processAITurn } from '../ai';
 import { cloneGameState } from '../stateClone';
 import { processTurn } from '../turn';
-import { advanceSharedWorld, applySharedWorldCommand, createSharedWorldSnapshot, prepareSharedSnapshot, sharedRulerSnapshot } from '../../../scripts/shared-world-engine-entry';
+import { sharedNationView, advanceSharedWorld, applySharedWorldCommand, createSharedWorldSnapshot, prepareSharedSnapshot, sharedRulerSnapshot } from '../../../scripts/shared-world-engine-entry';
 import seed from '../../../appwrite/seeds/living-world-v1.json';
 
 describe('shared world turn isolation', () => {
@@ -114,4 +116,51 @@ it('migrates known national records once and retains unattributed legacy history
   expect(state.chronicle).toHaveLength(3);
   expect(sharedRulerSnapshot(next, 'n01').chronicle.map(c => c.title)).toEqual(['罗马 立国', '国库充盈']);
   expect(sharedRulerSnapshot(next, 'n02').chronicle.map(c => c.title)).toEqual(['改革', '国库充盈']);
+});
+
+it('keeps reports and unscoped cooldowns with their owner across a first viewer switch and log rollover', () => {
+  const state = processTurn(createInitialState()).state;
+  const unique = 'evt_sci_academy';
+  state.triggeredEvents = [
+    { eventId: unique, turn: 1, optionIndex: 0 },
+    ...Array.from({ length: 999 }, () => ({ eventId: 'evt_plague', nationId: 'n01', turn: 1, optionIndex: 0 })),
+  ];
+  state.eventCooldowns = [{ eventId: 'evt_plague', lastTriggeredTurn: 1 }];
+  const view = sharedNationView(state, 'n02');
+  expect(view.history).toEqual([]);
+  const next = advanceSharedWorld(view, ['n02', 'n01']);
+  expect(next.sharedHistories?.n01.map(r => r.turn)).toEqual([1, 2]);
+  expect(next.triggeredEvents).toHaveLength(1000);
+  expect(next.triggeredEvents.some(e => e.eventId === unique)).toBe(false);
+  expect(next.eventCooldowns).toContainEqual({ eventId: 'evt_plague', nationId: 'n01', lastTriggeredTurn: 1 });
+  expect(isEventAvailable(EVENT_BY_ID[unique], next.nations.n01, next)).toBe(false);
+  expect(isEventAvailable(EVENT_BY_ID[unique], next.nations.n02, next)).toBe(true);
+  expect(state.eventCooldowns[0].nationId).toBeUndefined();
+});
+
+it('resolves a departing ruler’s pending choice only once and clears its prompt', () => {
+  const s = createInitialState();
+  const nation = s.nations.n02;
+  const eventId = rollEvents(nation, s, () => 0, 1, undefined, undefined, 'ai')[0];
+  expect(eventId).toBeTruthy();
+  s.pendingEvents = [{ nationId: nation.id, eventId }];
+  s.pendingEventOptions = { ...s.pendingEvents[0], options: [] };
+  runAITurnPhase(s, () => 0, { humanNationIds: new Set(Object.keys(s.nations).filter(id => id !== nation.id)) });
+  expect(s.triggeredEvents.filter(e => e.nationId === nation.id && e.eventId === eventId)).toHaveLength(1);
+  expect(s.pendingEvents).toEqual([]);
+  expect(s.pendingEventOptions).toBeNull();
+});
+
+it('returns only the requesting ruler’s event decisions and cooldowns without pruning the world', () => {
+  const state = createInitialState();
+  state.triggeredEvents = [{ turn: 0, eventId: 'evt_famine', optionIndex: 1 }, { nationId: 'n02', turn: 0, eventId: 'evt_plague', optionIndex: 0 }];
+  state.eventCooldowns = state.triggeredEvents.map(({ eventId, nationId }) => ({ nationId, eventId, lastTriggeredTurn: 0 }));
+  for (const id of ['n02', 'n01']) {
+    const view = sharedRulerSnapshot(state, id);
+    for (const rows of [view.triggeredEvents, view.eventCooldowns]) {
+      expect(rows.map(e => e.nationId)).toEqual([id]);
+    }
+  }
+  expect(state.triggeredEvents).toHaveLength(2);
+  expect(state.eventCooldowns).toHaveLength(2);
 });

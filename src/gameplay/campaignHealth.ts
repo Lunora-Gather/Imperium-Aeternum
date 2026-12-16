@@ -1,4 +1,4 @@
-import { operatingNet } from './reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 import type { TurnReport } from '../types/game';
 
 export type CampaignHealthTone = 'good' | 'info' | 'warn' | 'danger';

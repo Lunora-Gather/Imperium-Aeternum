@@ -1,9 +1,8 @@
-import type { ScenarioId } from '../store/scenarioCatalog';
+import type { ScenarioId } from '../data/scenarios';
 
 export type SharedWorldStatus = 'forming' | 'active' | 'paused' | 'archived';
 export type SharedWorldPhase = 'planning' | 'resolving';
 export type NationControlStatus = 'available' | 'controlled';
-export type NationRuntimeMode = 'human_active' | 'human_away' | 'ai_autonomous';
 export type SharedWorldRole = 'member' | 'moderator' | 'owner';
 
 export interface WorldTemplate {
@@ -17,9 +16,9 @@ export interface WorldTemplate {
 export interface WorldTickPolicy {
   /** Minimum planning window after the previous resolution. */
   planningWindowSeconds: number;
-  /** Stop scheduled resolutions when no controller is online. */
+  /** Stop scheduled resolutions without activity in the planning window. */
   pauseWhenEmpty: boolean;
-  /** Offline human nations receive conservative AI orders. */
+  /** Offline human nations retain their decisions under passive stewardship. */
   caretakerEnabled: boolean;
   maxNationsPerUser: number;
 }
@@ -60,22 +59,6 @@ export interface NationControl {
   leaseExpiresAt: string | null;
   lastActiveAt: string | null;
   version: number;
-}
-
-export interface NationRuntimeAssignment {
-  nationId: string;
-  controllerUserId: string | null;
-  mode: NationRuntimeMode;
-  ready: boolean;
-}
-
-export interface WorldTickPlan {
-  worldId: string;
-  baseRevision: number;
-  turn: number;
-  shouldAdvance: boolean;
-  reason: 'world_inactive' | 'empty_world' | 'waiting_for_players' | 'all_active_ready' | 'deadline_reached';
-  assignments: NationRuntimeAssignment[];
 }
 
 export type SharedWorldCommandType = 'set_ready' | 'domestic_action' | 'diplomatic_action' | 'military_action';

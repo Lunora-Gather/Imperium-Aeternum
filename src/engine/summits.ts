@@ -1,3 +1,7 @@
+import { relationPair } from './init';
+import { permitsTrade } from './tradeNetwork';
+import { getActiveAccord, isAccordActive, pairMatches, negotiatingPosition, type NegotiatingPosition } from './foreignPolicy';
+import { recordDiplomaticIncident } from './diplomaticHistory';
 import type {
   DiplomaticAccord,
   DiplomaticRelation,
@@ -9,7 +13,7 @@ import type {
   SummitStance,
 } from '../types/game';
 import { clamp } from '../utils/math';
-import { mulberry32 } from '../utils/random';
+import { mulberry32, stableHash } from '../utils/random';
 import { allocateEntityId } from '../utils/id';
 import { addChronicle } from './chronicle';
 
@@ -26,6 +30,7 @@ export interface SummitFactor {
 }
 
 export interface SummitPreview {
+  position?: NegotiatingPosition;
   eligible: boolean;
   reasons: string[];
   willingness: number;
@@ -90,17 +95,11 @@ export const SUMMIT_STANCES: Record<SummitStance, { label: string; description: 
   },
 };
 
+export { getActiveAccord, isAccordActive } from './foreignPolicy';
+
 const SUMMIT_COOLDOWN = 8;
-
-function pairMatches(a: string, b: string, left: string, right: string): boolean {
-  return (a === left && b === right) || (a === right && b === left);
-}
-
-function relationPair(state: GameState, left: string, right: string): [DiplomaticRelation, DiplomaticRelation] | null {
-  const forward = state.relations.find((relation) => relation.from === left && relation.to === right);
-  const reverse = state.relations.find((relation) => relation.from === right && relation.to === left);
-  return forward && reverse ? [forward, reverse] : null;
-}
+export const SUMMIT_VARIANCE = 8;
+export const SUMMIT_AGREEMENT = 63;
 
 function average(left: number, right: number): number {
   return (left + right) / 2;
@@ -110,15 +109,6 @@ function nationPower(nation: Nation, state: GameState): number {
   const army = nation.army.reduce((sum, unit) => sum + unit.size * (0.5 + unit.morale / 200), 0);
   const provinces = Object.values(state.provinces).filter((province) => province.ownerId === nation.id).length;
   return army + provinces * 180 + nation.resources.gold * 0.2 + nation.government.stability * 2;
-}
-
-function stableHash(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
 }
 
 function otherWars(state: GameState, nationId: string, excludedId: string): number {
@@ -148,7 +138,7 @@ function agendaFactors(
       return [
         factor('商业取向', (tendency.commerce + tendency.mercantilist) / 14, '对方越重视商业与重商政策，越愿意开放市场。'),
         factor('孤立倾向', -tendency.isolationist / 10, '孤立主义会压低经贸谈判空间。'),
-        factor('既有贸易', forward.treaty === 'trade' ? 10 : 0, '已有贸易关系更容易升级为长期框架。'),
+        factor('既有贸易', permitsTrade(forward.treaty) ? 10 : 0, '已有贸易关系更容易升级为长期框架。'),
       ];
     case 'security':
       return [
@@ -171,25 +161,6 @@ function agendaFactors(
   }
 }
 
-export function isAccordActive(state: GameState, accord: DiplomaticAccord): boolean {
-  const left = state.nations[accord.partyA];
-  const right = state.nations[accord.partyB];
-  return accord.expiresTurn >= state.turn && !!left && !left.defeated && !!right && !right.defeated;
-}
-
-export function getActiveAccord(
-  state: GameState,
-  left: string,
-  right: string,
-  agenda?: SummitAgenda,
-): DiplomaticAccord | undefined {
-  return state.diplomaticAccords.find((accord) =>
-    pairMatches(accord.partyA, accord.partyB, left, right)
-    && isAccordActive(state, accord)
-    && (!agenda || accord.agenda === agenda),
-  );
-}
-
 export function hasActiveNonAggressionAccord(state: GameState, left: string, right: string): boolean {
   return !!getActiveAccord(state, left, right, 'security');
 }
@@ -205,6 +176,7 @@ export function previewDiplomaticSummit(
   const target = state.nations[targetId];
   const reasons: string[] = [];
   const factors: SummitFactor[] = [];
+  let position: NegotiatingPosition | undefined;
   const costs = SUMMIT_STANCES[stance].cost;
 
   if (!initiator || initiator.defeated) reasons.push('发起国不存在或已经灭亡');
@@ -278,8 +250,8 @@ export function previewDiplomaticSummit(
       factors.push(factor('宗教纽带', 3, '共同信仰提高社会接受度。'));
     }
 
-    const powerRatio = nationPower(initiator, state) / Math.max(1, nationPower(target, state));
     if (stance === 'firm') {
+      const powerRatio = nationPower(initiator, state) / Math.max(1, nationPower(target, state));
       factors.push(factor(
         '实力支撑',
         powerRatio >= 1.25 ? 10 : powerRatio >= 0.9 ? -2 : -14,
@@ -288,6 +260,17 @@ export function previewDiplomaticSummit(
     }
     factors.push(factor('交涉姿态', SUMMIT_STANCES[stance].score, SUMMIT_STANCES[stance].description));
     factors.push(...agendaFactors(agenda, initiator, target, relations, state));
+
+    position = negotiatingPosition(state, target, initiator, reverse, avgRelation);
+    const aligned = position.agenda === agenda;
+    const style = stance === position.stance ? { pragmatic: 12, conciliatory: 4, firm: 14 }[stance]
+      : stance === 'firm' ? -5 : stance === 'conciliatory' && position.stance === 'firm' ? -7 : 0;
+    const history = clamp(position.memory * 0.4, -14, 10);
+    factors.push(
+      factor('对方诉求', aligned ? 10 + position.fit : 0, position.reason),
+      factor('谈判风格', style, SUMMIT_STANCES[position.stance].label),
+      factor('往来信誉', history < 0 && agenda === 'normalization' ? history / 2 : history, '修复关系时，旧怨的影响减半。'),
+    );
   }
 
   const willingness = clamp(Math.round(38 + factors.reduce((sum, entry) => sum + entry.value, 0)), 0, 100);
@@ -300,6 +283,7 @@ export function previewDiplomaticSummit(
         : 'very_low';
 
   return {
+    position,
     eligible: reasons.length === 0,
     reasons,
     willingness,
@@ -326,7 +310,7 @@ export interface DiplomaticSummitResolution {
 function outcomeFromScore(score: number): SummitOutcome {
   if (score < 25) return 'rejected';
   if (score < 43) return 'breakdown';
-  if (score < 63) return 'stalemate';
+  if (score < SUMMIT_AGREEMENT) return 'stalemate';
   if (score < 82) return 'agreement';
   return 'breakthrough';
 }
@@ -375,7 +359,7 @@ export function calculateDiplomaticSummitResolution(
     ^ Math.imul(state.turn + 1, 0x9e3779b1)
     ^ stableHash(`${initiatorId}|${targetId}|${agenda}|${stance}`),
   );
-  const score = clamp(preview.willingness + Math.floor(rng() * 17) - 8, 0, 100);
+  const score = clamp(preview.willingness + Math.floor(rng() * (2 * SUMMIT_VARIANCE + 1)) - SUMMIT_VARIANCE, 0, 100);
   const outcome = outcomeFromScore(score);
   const accepted = outcome === 'agreement' || outcome === 'breakthrough';
   const strength: 1 | 2 = outcome === 'breakthrough' ? 2 : 1;
@@ -500,35 +484,52 @@ function addPairValue(
   }
 }
 
+function breachAccord(state: GameState, accord: DiplomaticAccord, attackerId: string, defenderId: string): void {
+  const left = state.nations[accord.partyA];
+  const right = state.nations[accord.partyB];
+  recordDiplomaticIncident(state, defenderId, attackerId, 'accord', -24, '在协议期内发动战争');
+  addPairValue(state, accord, 'relation', -20);
+  addPairValue(state, accord, 'trust', -25);
+  addChronicle(state, {
+    id: `accord_breach_${accord.id}`,
+    turn: state.turn,
+    kind: 'milestone_diplomacy',
+    title: `${SUMMIT_AGENDAS[accord.agenda].agreementName}破裂`,
+    desc: `${left.name} 与 ${right.name} 爆发战争，既有承诺失效并造成严重信任损失。`,
+    actorId: attackerId,
+  });
+}
+
+// Resolve immediately, even if peace is made before the next annual settlement.
+export function breakWartimeAccords(state: GameState, attackerId: string, defenderId: string): void {
+  state.diplomaticAccords = state.diplomaticAccords.filter(accord => {
+    if (!pairMatches(attackerId, defenderId, accord.partyA, accord.partyB) || !isAccordActive(state, accord)) return true;
+    breachAccord(state, accord, attackerId, defenderId);
+    return false;
+  });
+}
+
 export function settleDiplomaticAccords(state: GameState): void {
   const active: DiplomaticAccord[] = [];
   for (const accord of state.diplomaticAccords) {
     const left = state.nations[accord.partyA];
     const right = state.nations[accord.partyB];
     if (!left || !right || left.defeated || right.defeated) continue;
+    const conflict = state.wars.find(war => pairMatches(war.attackerId, war.defenderId, accord.partyA, accord.partyB));
+    if (conflict) {
+      breachAccord(state, accord, conflict.attackerId, conflict.defenderId);
+      continue;
+    }
     if (state.turn > accord.expiresTurn) {
+      for (const [observer, actor] of [[left, right], [right, left]]) {
+        recordDiplomaticIncident(state, observer.id, actor.id, 'accord', 10, '双边协议履行至期满');
+      }
       addChronicle(state, {
         id: `accord_end_${accord.id}`,
         turn: state.turn,
         kind: 'milestone_diplomacy',
         title: `${SUMMIT_AGENDAS[accord.agenda].agreementName}期满`,
         desc: `${left.name} 与 ${right.name} 的协议按期结束，后续关系将重新取决于现实利益。`,
-        actorId: accord.partyA,
-      });
-      continue;
-    }
-    const atWar = state.wars.some((war) =>
-      pairMatches(war.attackerId, war.defenderId, accord.partyA, accord.partyB),
-    );
-    if (atWar) {
-      addPairValue(state, accord, 'relation', -20);
-      addPairValue(state, accord, 'trust', -25);
-      addChronicle(state, {
-        id: `accord_breach_${accord.id}`,
-        turn: state.turn,
-        kind: 'milestone_diplomacy',
-        title: `${SUMMIT_AGENDAS[accord.agenda].agreementName}破裂`,
-        desc: `${left.name} 与 ${right.name} 爆发战争，既有承诺失效并造成严重信任损失。`,
         actorId: accord.partyA,
       });
       continue;

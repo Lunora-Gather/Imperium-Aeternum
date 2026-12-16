@@ -29,7 +29,11 @@ function RecoveryMini({ preview }: { preview: SaveRecoveryPreview }) {
 }
 
 export default function SaveLoadScreen() {
-  const { saveToSlot, loadFromSlot, deleteSlotSave, logMsg, state } = useGameStore();
+  const saveToSlot = useGameStore(s => s.saveToSlot);
+  const loadFromSlot = useGameStore(s => s.loadFromSlot);
+  const deleteSlotSave = useGameStore(s => s.deleteSlotSave);
+  const logMsg = useGameStore(s => s.logMsg);
+  const state = useGameStore(s => s.state);
   const shared = useSharedWorldSessionStore((s) => !!s.session);
   const pid = state.playerNationId;
   const player = state.nations[pid];

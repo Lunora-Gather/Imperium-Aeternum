@@ -1,4 +1,4 @@
-import { operatingNet } from './reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 import { operatingAccounts, settleEconomyPure, type EconomyResult } from '../engine/economy';
 import type { GameState, Nation, Province } from '../types/game';
 

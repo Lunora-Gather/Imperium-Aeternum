@@ -1,6 +1,6 @@
 // 年报因果链：把结算结果压缩为可核对的“来源 → 结果”，不再只展示总涨跌。
 
-import { operatingNet } from './reportFinances';
+import { operatingNet } from '../engine/reportFinances';
 import type { GameState } from '../types/game';
 
 export type TurnCauseTone = 'good' | 'warn' | 'info';

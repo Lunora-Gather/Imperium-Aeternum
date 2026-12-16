@@ -321,10 +321,15 @@ export function relationDrift(
   borderClash: boolean,
   threat: number,
   commonEnemy: boolean,
+  relation = 0,
+  trust = 0,
 ): number {
   let d = 0;
   if (treaty === 'trade') d += 2;
   if (treaty === 'alliance') d += 1;
+  // Distant courts with intact trust can cool old tensions. The recovery
+  // alone never creates goodwill and does not cancel a high threat penalty.
+  if (treaty === 'none' && !borderClash && relation < 0 && trust >= 50) d += Math.min(-relation, 2);
   if (borderClash) d -= 3;
   d -= threat / 20;
   if (commonEnemy) d += 3;

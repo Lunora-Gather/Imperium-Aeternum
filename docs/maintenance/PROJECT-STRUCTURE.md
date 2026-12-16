@@ -60,6 +60,15 @@ components / screens / App
 
 `engine` 不得反向导入 React、Zustand、DOM 或 Appwrite。外部服务不得成为单机回合结算的必要条件。
 
+结构检查分别从客户端、存档检查 Worker、模拟器和共享引擎入口读取构建依赖图。引擎运行时只能引用引擎、数据、类型及工具模块。仅由测试引用的兼容模块须列出用途，新增规则要通过正式入口的契约测试。修改共享规则后运行 `npm run build:shared-world-engine` 和 `npm run check:shared-world-engine`。
+
+## 常见改动
+
+- 新增操作时，在 `src/gameplay/actions/` 编写规则，在 `playerCommands.ts` 注册类别、协议名称、参数类型和执行函数。网关拒绝参数数量不符、类型不符或非有限数值。取值范围及枚举由规则函数验证。同步更新服务端引擎及契约测试。
+- 新增剧本时，维护 `src/data/scenarios.ts` 中的类型和目录。地图由 `map` 决定，开局事件、贸易条件和生存压力由 `opening` 控制。修改后运行 `npm run validate`，并检查选国、剧本推荐与翻译。
+- 页面通过选择器订阅所需状态。结构检查会拦截 TSX 中的空参数 `useGameStore()`。自动存档可用性通过 `useAutoSaveAvailable` 订阅，保存、导入、删除及跨标签页更新会触发检查。
+- 顶部状态、资源、主导航及其响应式规则集中在 `src/styles/shell.css`。主题使用已有颜色变量。生产构建通过 `scripts/compact-game-data.ts` 合并重复字段，修改编译规则后要对照原始数据表的导出值和字段顺序。
+
 ## 清理与变更检查
 
 - 删除文件前先用 `rg` 确认没有 import、动态 import、脚本或文档引用。
@@ -69,5 +78,5 @@ components / screens / App
 - 重命名后运行 `npm run typecheck`，防止大小写与路径引用在 Linux CI 才失败。
 - 新增导出前先确认至少有一个生产调用方或明确的公共 API 用途。
 - 不保留“也许以后会用”的组件和样式；需要时可以从 Git 历史恢复。
-- `src/utils/perf.ts` 是 DEC-015 对应的待接入性能观测工具，仍服务于大地图性能路线，不能作为普通孤立模块删除；接入或正式废弃时同步更新结构检查白名单与决策记录。
+- `src/utils/perf.ts` 由模拟器按需加载计时功能。阶段边界由引擎和回合管线报告，保持计时数据与游戏状态分离。
 - 所有合并和发布最终运行 `npm run rc:check`。

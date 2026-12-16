@@ -171,6 +171,22 @@ function fillInput(selector, value) {
   })()`;
 }
 
+async function checkDashboardHeader(browser) {
+  const layout = await browser.evaluate(`(() => {
+    const controls = document.querySelector('.ia-header-actions').getBoundingClientRect();
+    const dock = document.querySelector('.ia-resource-dock');
+    const resources = dock.getBoundingClientRect();
+    return {
+      overlap: controls.right > resources.left + 1 && controls.bottom > resources.top + 1,
+      overflow: dock.scrollWidth - dock.clientWidth,
+      actionHeight: Math.min(...Array.from(document.querySelectorAll('.ia-dash-hero .ia-btn'), b => b.getBoundingClientRect().height)),
+    };
+  })()`);
+  assert(!layout.overlap, 'Header actions overlap the national resources');
+  assert(layout.overflow <= 1, 'Opening resources should fit without horizontal scrolling');
+  return layout;
+}
+
 function screenLayoutAudit() {
   return `(() => {
     const screen = [...document.querySelectorAll('.ia-screen-stack')].find((item) => getComputedStyle(item).display !== 'none');
@@ -321,6 +337,7 @@ try {
 
   assert(await browser.evaluate(clickButton('开始推荐剧本')), 'Recommended campaign button was not found');
   await browser.waitFor(`document.body?.innerText.includes('国政总览')`, 'Dashboard did not load after starting a campaign');
+  await checkDashboardHeader(browser);
   const briefCount = await browser.evaluate(`document.querySelectorAll('.ia-dash-priority-grid .ia-dash-section').length`);
   assert(briefCount === 1, `Expected one authoritative turn brief, found ${briefCount}`);
   assert(await browser.evaluate(`document.body.innerText.includes('本回合简报')`), 'Turn brief heading is missing');
@@ -578,6 +595,8 @@ try {
   await browser.waitFor(`document.activeElement.id === 'scenario-world'`, 'Back to lobby lost the scenario that opened the roster');
   await browser.waitFor(clickButton('继续最佳存档'), 'Mobile continue button was not available after checking local saves');
   await browser.waitFor(`document.body?.innerText.includes('本回合简报')`, 'Mobile dashboard did not load');
+  const { actionHeight } = await checkDashboardHeader(browser);
+  assert(actionHeight >= 44, 'Mobile campaign action targets should be at least 44px tall');
   const mobile = await browser.evaluate(`(() => ({
     statusHidden: getComputedStyle(document.querySelector('.ia-status-panel')).display === 'none',
     briefTop: document.querySelector('.ia-dash-priority-grid').getBoundingClientRect().top,

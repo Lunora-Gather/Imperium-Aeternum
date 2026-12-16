@@ -135,7 +135,6 @@ var NATIONS = [
 var NATION_BY_ID = Object.fromEntries(
   NATIONS.map((n3) => [n3.id, n3])
 );
-var PLAYER_ID = "n01";
 var PLAYER_NATION = NATION_BY_ID["n01"];
 var AI_NATIONS = NATIONS.filter((n3) => !n3.isPlayer);
 
@@ -1719,6 +1718,69 @@ function nationalCharacterMods(ids) {
   return result;
 }
 
+// src/data/world-templates.ts
+var NATION_TEMPLATES = {
+  S: { tier: "S", provinceCountRange: [15, 25], initGoldRange: [1500, 2500], initArmyRange: [1200, 1800], initTech: { agri: 2, mil: 2, admin: 2 }, governmentPool: ["empire", "monarchy"], characterPool: ["authoritarian", "balanced", "centralization", "expansionist"] },
+  A: { tier: "A", provinceCountRange: [6, 12], initGoldRange: [800, 1200], initArmyRange: [600, 1e3], initTech: { agri: 2, mil: 1, admin: 2 }, governmentPool: ["empire", "monarchy", "republic"], characterPool: ["balanced", "commerce", "technocracy", "centralization", "expansionist", "mercantilist", "scholarly"] },
+  B: { tier: "B", provinceCountRange: [3, 6], initGoldRange: [400, 600], initArmyRange: [300, 500], initTech: { agri: 1, mil: 1, admin: 1 }, governmentPool: ["monarchy", "republic", "federation"], characterPool: ["balanced", "commerce", "technocracy", "welfare", "maritime", "scholarly", "revolutionary", "centralization", "expansionist"] },
+  C: { tier: "C", provinceCountRange: [2, 4], initGoldRange: [200, 300], initArmyRange: [150, 250], initTech: { agri: 1, mil: 1, admin: 1 }, governmentPool: ["monarchy", "republic", "tribe"], characterPool: ["balanced", "feudal", "commerce", "isolationist", "maritime", "welfare", "mercantilist", "religiosity", "scholarly", "revolutionary"] },
+  D: { tier: "D", provinceCountRange: [1, 2], initGoldRange: [100, 150], initArmyRange: [80, 120], initTech: { agri: 1, mil: 1, admin: 1 }, governmentPool: ["tribe", "junta", "theocracy"], characterPool: ["militarism", "feudal", "balanced", "isolationist", "religiosity", "revolutionary", "welfare", "centralization", "expansionist"] }
+};
+var KEY_NATIONS = [
+  // 地中海
+  { id: "n_med_rome", name: "\u7F57\u9A6C", tier: "A", government: "monarchy", character: "balanced", initGold: 300, initFood: 400, initArmy: { size: 200, morale: 60, training: 50, equipment: 40 } },
+  { id: "n_med_carthage", name: "\u8FE6\u592A\u57FA", tier: "A", government: "republic", character: "commerce", initGold: 500, initFood: 350, initArmy: { size: 150, morale: 50, training: 45, equipment: 50 } },
+  { id: "n_med_syracuse", name: "\u53D9\u62C9\u53E4", tier: "B", government: "republic", character: "technocracy", initGold: 350, initFood: 300, initArmy: { size: 180, morale: 55, training: 55, equipment: 55 } },
+  // 中东
+  { id: "n_me_persia", name: "\u6CE2\u65AF\u5E1D\u56FD", tier: "S", government: "empire", character: "authoritarian", initGold: 2e3, initFood: 500, initArmy: { size: 1500, morale: 60, training: 55, equipment: 55 } },
+  { id: "n_me_parthia", name: "\u5E15\u63D0\u4E9A", tier: "A", government: "monarchy", character: "militarism", initGold: 800, initFood: 300, initArmy: { size: 800, morale: 65, training: 50, equipment: 50 } },
+  // 东亚
+  { id: "n_ea_qin", name: "\u79E6\u5E1D\u56FD", tier: "S", government: "empire", character: "authoritarian", initGold: 1800, initFood: 600, initArmy: { size: 1600, morale: 55, training: 60, equipment: 50 } },
+  { id: "n_ea_han", name: "\u6C49", tier: "A", government: "monarchy", character: "balanced", initGold: 1e3, initFood: 500, initArmy: { size: 700, morale: 50, training: 50, equipment: 45 } },
+  // 南亚
+  { id: "n_sa_maurya", name: "\u5B54\u96C0\u5E1D\u56FD", tier: "A", government: "empire", character: "welfare", initGold: 900, initFood: 450, initArmy: { size: 650, morale: 50, training: 50, equipment: 45 } },
+  // 北非
+  { id: "n_na_egypt", name: "\u57C3\u53CA", tier: "B", government: "theocracy", character: "religiosity", initGold: 400, initFood: 350, initArmy: { size: 300, morale: 50, training: 45, equipment: 40 } },
+  { id: "n_na_carthage", name: "\u52AA\u7C73\u5E95\u4E9A", tier: "B", government: "monarchy", character: "militarism", initGold: 380, initFood: 300, initArmy: { size: 320, morale: 55, training: 45, equipment: 40 } },
+  // 美洲
+  { id: "n_am_inca", name: "\u5370\u52A0\u5E1D\u56FD", tier: "A", government: "empire", character: "authoritarian", initGold: 700, initFood: 400, initArmy: { size: 600, morale: 55, training: 40, equipment: 35 } },
+  { id: "n_am_aztec", name: "\u963F\u5179\u7279\u514B", tier: "B", government: "junta", character: "militarism", initGold: 400, initFood: 300, initArmy: { size: 400, morale: 60, training: 45, equipment: 30 } },
+  { id: "n_am_maya", name: "\u739B\u96C5", tier: "B", government: "theocracy", character: "technocracy", initGold: 350, initFood: 280, initArmy: { size: 200, morale: 45, training: 40, equipment: 30 } },
+  // 东欧
+  { id: "n_ee_kievan", name: "\u57FA\u8F85\u7F57\u65AF", tier: "B", government: "monarchy", character: "balanced", initGold: 400, initFood: 350, initArmy: { size: 350, morale: 50, training: 45, equipment: 40 } },
+  // 中亚
+  { id: "n_ca_xiongnu", name: "\u5308\u5974\u6C57\u56FD", tier: "B", government: "nomad_khanate", character: "militarism", initGold: 300, initFood: 200, initArmy: { size: 500, morale: 65, training: 55, equipment: 35 } },
+  // 西欧
+  { id: "n_we_frank", name: "\u6CD5\u5170\u514B", tier: "A", government: "monarchy", character: "balanced", initGold: 800, initFood: 400, initArmy: { size: 600, morale: 50, training: 45, equipment: 45 } },
+  // 大洋洲
+  { id: "n_oc_srivijaya", name: "\u5BA4\u5229\u4F5B\u901D", tier: "B", government: "merchant_republic", character: "commerce", initGold: 450, initFood: 300, initArmy: { size: 250, morale: 45, training: 40, equipment: 35 } }
+];
+var KEY_NATION_REGION = {
+  n_med_rome: "mediterranean",
+  n_med_carthage: "mediterranean",
+  n_med_syracuse: "mediterranean",
+  n_me_persia: "middle_east",
+  n_me_parthia: "middle_east",
+  n_ea_qin: "asia_east",
+  n_ea_han: "asia_east",
+  n_sa_maurya: "asia_south",
+  n_na_egypt: "africa_n",
+  n_na_carthage: "africa_n",
+  n_am_inca: "americas",
+  n_am_aztec: "americas",
+  n_am_maya: "americas",
+  n_ee_kievan: "europe_e",
+  n_ca_xiongnu: "asia_central",
+  n_we_frank: "europe_w",
+  n_oc_srivijaya: "oceania"
+};
+function defaultAIWeights(tier) {
+  const base = { taxUp: 1, buildFarm: 1, suppress: 0.8, expandArmy: 0.8, alliance: 1, declareWar: 0.6, research: 1 };
+  if (tier === "S" || tier === "A") return { ...base, expandArmy: 1.2, declareWar: 0.9, research: 1.2 };
+  if (tier === "D") return { ...base, taxUp: 0.6, buildFarm: 0.5, expandArmy: 0.4, declareWar: 0.3, alliance: 1.5 };
+  return base;
+}
+
 // src/data/regions.ts
 var REGIONS = [
   {
@@ -1970,63 +2032,16 @@ function pickWeightedEntry(rng, items) {
   for (let i = items.length - 1; i >= 0; i--) if (items[i].weight > 0) return items[i];
   return null;
 }
+function stableHash(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
 
 // src/engine/worldgen.ts
-var NATION_TEMPLATES = {
-  S: { tier: "S", provinceCountRange: [15, 25], initGoldRange: [1500, 2500], initArmyRange: [1200, 1800], initTech: { agri: 2, mil: 2, admin: 2 }, governmentPool: ["empire", "monarchy"], characterPool: ["authoritarian", "balanced"] },
-  A: { tier: "A", provinceCountRange: [6, 12], initGoldRange: [800, 1200], initArmyRange: [600, 1e3], initTech: { agri: 2, mil: 1, admin: 2 }, governmentPool: ["empire", "monarchy", "republic"], characterPool: ["balanced", "commerce", "technocracy"] },
-  B: { tier: "B", provinceCountRange: [3, 6], initGoldRange: [400, 600], initArmyRange: [300, 500], initTech: { agri: 1, mil: 1, admin: 1 }, governmentPool: ["monarchy", "republic", "federation"], characterPool: ["balanced", "commerce", "technocracy", "welfare"] },
-  C: { tier: "C", provinceCountRange: [2, 4], initGoldRange: [200, 300], initArmyRange: [150, 250], initTech: { agri: 1, mil: 1, admin: 1 }, governmentPool: ["monarchy", "republic", "tribe"], characterPool: ["balanced", "feudal", "commerce"] },
-  D: { tier: "D", provinceCountRange: [1, 2], initGoldRange: [100, 150], initArmyRange: [80, 120], initTech: { agri: 1, mil: 1, admin: 1 }, governmentPool: ["tribe", "junta", "theocracy"], characterPool: ["militarism", "feudal", "balanced"] }
-};
-var KEY_NATIONS = [
-  // 地中海
-  { id: "n_med_rome", name: "\u7F57\u9A6C", tier: "A", government: "monarchy", character: "balanced", initGold: 300, initFood: 400, initArmy: { size: 200, morale: 60, training: 50, equipment: 40 } },
-  { id: "n_med_carthage", name: "\u8FE6\u592A\u57FA", tier: "A", government: "republic", character: "commerce", initGold: 500, initFood: 350, initArmy: { size: 150, morale: 50, training: 45, equipment: 50 } },
-  { id: "n_med_syracuse", name: "\u53D9\u62C9\u53E4", tier: "B", government: "republic", character: "technocracy", initGold: 350, initFood: 300, initArmy: { size: 180, morale: 55, training: 55, equipment: 55 } },
-  // 中东
-  { id: "n_me_persia", name: "\u6CE2\u65AF\u5E1D\u56FD", tier: "S", government: "empire", character: "authoritarian", initGold: 2e3, initFood: 500, initArmy: { size: 1500, morale: 60, training: 55, equipment: 55 } },
-  { id: "n_me_parthia", name: "\u5E15\u63D0\u4E9A", tier: "A", government: "monarchy", character: "militarism", initGold: 800, initFood: 300, initArmy: { size: 800, morale: 65, training: 50, equipment: 50 } },
-  // 东亚
-  { id: "n_ea_qin", name: "\u79E6\u5E1D\u56FD", tier: "S", government: "empire", character: "authoritarian", initGold: 1800, initFood: 600, initArmy: { size: 1600, morale: 55, training: 60, equipment: 50 } },
-  { id: "n_ea_han", name: "\u6C49", tier: "A", government: "monarchy", character: "balanced", initGold: 1e3, initFood: 500, initArmy: { size: 700, morale: 50, training: 50, equipment: 45 } },
-  // 南亚
-  { id: "n_sa_maurya", name: "\u5B54\u96C0\u5E1D\u56FD", tier: "A", government: "empire", character: "welfare", initGold: 900, initFood: 450, initArmy: { size: 650, morale: 50, training: 50, equipment: 45 } },
-  // 北非
-  { id: "n_na_egypt", name: "\u57C3\u53CA", tier: "B", government: "theocracy", character: "religiosity", initGold: 400, initFood: 350, initArmy: { size: 300, morale: 50, training: 45, equipment: 40 } },
-  { id: "n_na_carthage", name: "\u52AA\u7C73\u5E95\u4E9A", tier: "B", government: "monarchy", character: "militarism", initGold: 380, initFood: 300, initArmy: { size: 320, morale: 55, training: 45, equipment: 40 } },
-  // 美洲
-  { id: "n_am_inca", name: "\u5370\u52A0\u5E1D\u56FD", tier: "A", government: "empire", character: "authoritarian", initGold: 700, initFood: 400, initArmy: { size: 600, morale: 55, training: 40, equipment: 35 } },
-  { id: "n_am_aztec", name: "\u963F\u5179\u7279\u514B", tier: "B", government: "junta", character: "militarism", initGold: 400, initFood: 300, initArmy: { size: 400, morale: 60, training: 45, equipment: 30 } },
-  { id: "n_am_maya", name: "\u739B\u96C5", tier: "B", government: "theocracy", character: "technocracy", initGold: 350, initFood: 280, initArmy: { size: 200, morale: 45, training: 40, equipment: 30 } },
-  // 东欧
-  { id: "n_ee_kievan", name: "\u57FA\u8F85\u7F57\u65AF", tier: "B", government: "monarchy", character: "balanced", initGold: 400, initFood: 350, initArmy: { size: 350, morale: 50, training: 45, equipment: 40 } },
-  // 中亚
-  { id: "n_ca_xiongnu", name: "\u5308\u5974\u6C57\u56FD", tier: "B", government: "nomad_khanate", character: "militarism", initGold: 300, initFood: 200, initArmy: { size: 500, morale: 65, training: 55, equipment: 35 } },
-  // 西欧
-  { id: "n_we_frank", name: "\u6CD5\u5170\u514B", tier: "A", government: "monarchy", character: "balanced", initGold: 800, initFood: 400, initArmy: { size: 600, morale: 50, training: 45, equipment: 45 } },
-  // 大洋洲
-  { id: "n_oc_srivijaya", name: "\u5BA4\u5229\u4F5B\u901D", tier: "B", government: "merchant_republic", character: "commerce", initGold: 450, initFood: 300, initArmy: { size: 250, morale: 45, training: 40, equipment: 35 } }
-];
-var KEY_NATION_REGION = {
-  n_med_rome: "mediterranean",
-  n_med_carthage: "mediterranean",
-  n_med_syracuse: "mediterranean",
-  n_me_persia: "middle_east",
-  n_me_parthia: "middle_east",
-  n_ea_qin: "asia_east",
-  n_ea_han: "asia_east",
-  n_sa_maurya: "asia_south",
-  n_na_egypt: "africa_n",
-  n_na_carthage: "africa_n",
-  n_am_inca: "americas",
-  n_am_aztec: "americas",
-  n_am_maya: "americas",
-  n_ee_kievan: "europe_e",
-  n_ca_xiongnu: "asia_central",
-  n_we_frank: "europe_w",
-  n_oc_srivijaya: "oceania"
-};
 function generateWorld(seed, playerNationId, regionFilter) {
   const rng = mulberry32(seed);
   const nations = [];
@@ -2065,7 +2080,7 @@ function generateRegionNations(region, rng, idOffset, playerNationId) {
       const keyNation = KEY_NATIONS.find((k) => !!k.id && KEY_NATION_REGION[k.id] === region.continent && k.tier === tier && !usedKeyNation.has(k.id));
       if (keyNation && (tier === "S" || tier === "A" || tier === "B")) {
         usedKeyNation.add(keyNation.id);
-        const built = buildKeyNation(keyNation, nationId, region, rng);
+        const built = buildKeyNation(keyNation, nationId);
         built.isPlayer = playerNationId === keyNation.id;
         result.push(built);
         continue;
@@ -2096,7 +2111,7 @@ function generateRegionNations(region, rng, idOffset, playerNationId) {
         initTech: { ...tmpl.initTech },
         initArmy: { size: Math.round(armySize2), morale: 50 + Math.round(rng() * 20), training: 40 + Math.round(rng() * 20), equipment: 35 + Math.round(rng() * 20) },
         ruler: { name: region.rulerNamePool[rulerIdx] ?? "\u65E0\u540D", ability: 40 + Math.round(rng() * 25), age: 25 + Math.round(rng() * 40) },
-        aiWeights: buildAIWeights(tier, rng),
+        aiWeights: defaultAIWeights(tier),
         initRelations: []
         // 后续由 relations 数组填充
       });
@@ -2104,7 +2119,7 @@ function generateRegionNations(region, rng, idOffset, playerNationId) {
   }
   return result;
 }
-function buildKeyNation(key, nationId, _region, rng) {
+function buildKeyNation(key, nationId) {
   return {
     id: key.id ?? nationId,
     name: key.name ?? "\u672A\u540D",
@@ -2121,19 +2136,9 @@ function buildKeyNation(key, nationId, _region, rng) {
     initTech: { agri: 1, mil: 1, admin: 1 },
     initArmy: key.initArmy ?? { size: 200, morale: 50, training: 50, equipment: 40 },
     ruler: { name: "\u65E0\u540D", ability: 50, age: 40 },
-    aiWeights: buildAIWeights(key.tier ?? "B", rng),
+    aiWeights: defaultAIWeights(key.tier ?? "B"),
     initRelations: []
   };
-}
-function buildAIWeights(tier, _rng) {
-  const base = { taxUp: 1, buildFarm: 1, suppress: 0.8, expandArmy: 0.8, alliance: 1, declareWar: 0.6, research: 1 };
-  if (tier === "S" || tier === "A") {
-    return { ...base, expandArmy: 1.2, declareWar: 0.9, research: 1.2 };
-  }
-  if (tier === "D") {
-    return { ...base, taxUp: 0.6, buildFarm: 0.5, expandArmy: 0.4, declareWar: 0.3, alliance: 1.5 };
-  }
-  return base;
 }
 function addProvince(nation, region, rng, idOffset, provIdx, result, isCapital) {
   const provId = `p_${idOffset + provIdx + 1}`;
@@ -2338,7 +2343,7 @@ function buildArmy(n3) {
 function openingRelation(from, to, relation, trust) {
   return { from, to, relation, trust, threat: 0, tradeDep: 0, treaty: "none", truceTurns: 0 };
 }
-function buildProvinces(definitions, rulers, playerId2) {
+function buildProvinces(definitions, rulers, playerId) {
   const out = {};
   for (const p of definitions) {
     out[p.id] = {
@@ -2352,8 +2357,8 @@ function buildProvinces(definitions, rulers, playerId2) {
       religion: p.religion,
       population: p.initPop,
       classes: buildClasses(p.initClassRatio),
-      assimilation: p.ownerId === playerId2 ? 100 : 50,
-      loyalty: p.ownerId === playerId2 ? 70 : 50,
+      assimilation: p.ownerId === playerId ? 100 : 50,
+      loyalty: p.ownerId === playerId ? 70 : 50,
       unrest: 0,
       rebellionRisk: 0,
       buildings: [],
@@ -2373,13 +2378,13 @@ function buildProvinces(definitions, rulers, playerId2) {
   }
   return out;
 }
-function buildNations(rulers, playerId2) {
+function buildNations(rulers, playerId) {
   const out = {};
   for (const n3 of rulers) {
     out[n3.id] = {
       id: n3.id,
       name: n3.name,
-      isPlayer: n3.id === playerId2,
+      isPlayer: n3.id === playerId,
       tier: n3.tier,
       government: buildGovernment(n3.government),
       character: n3.character,
@@ -2434,13 +2439,13 @@ function createCampaign(scenarioId, seed, playerNationId, rulers, map, relations
 }
 function createWorldState(seed, playerNationId, regionFilter) {
   const world = generateWorld(seed, playerNationId, regionFilter);
-  let playerId2 = playerNationId ?? "";
-  if (!world.nations.some((n3) => n3.id === playerId2)) {
+  let playerId = playerNationId ?? "";
+  if (!world.nations.some((n3) => n3.id === playerId)) {
     const marked = world.nations.find((n3) => n3.isPlayer);
-    playerId2 = marked?.id ?? world.nations.find((n3) => n3.tier === "S" || n3.tier === "A")?.id ?? world.nations[0].id;
+    playerId = marked?.id ?? world.nations.find((n3) => n3.tier === "S" || n3.tier === "A")?.id ?? world.nations[0].id;
   }
   const relations = world.relations.map((r) => openingRelation(r.from, r.to, r.relation, r.trust));
-  return createCampaign("world", seed, playerId2, world.nations, world.provinces, relations);
+  return createCampaign("world", seed, playerId, world.nations, world.provinces, relations);
 }
 function relationPair(state, from, to) {
   const left = getRelationObj(from, to, state);
@@ -2466,7 +2471,10 @@ function getRelationObj(from, to, state) {
     index = relationIndices.get(state.relations);
   }
   const position = index.positions.get(`${from}|${to}`);
-  return position === void 0 ? void 0 : state.relations[position];
+  const row = position === void 0 ? void 0 : state.relations[position];
+  if (!row || row.from === from && row.to === to) return row;
+  buildRelationMap(state);
+  return findRelation(state.relations, from, to);
 }
 function invalidateRelationMap(state) {
   relationIndices.delete(state.relations);
@@ -2476,7 +2484,7 @@ function provincesOf(nationId, provinces) {
   return Object.values(provinces).filter((p) => p.ownerId === nationId);
 }
 
-// src/gameplay/reportFinances.ts
+// src/engine/reportFinances.ts
 function operatingNet(report) {
   return report.income.tax + report.income.trade + report.income.building - report.expense.military - report.expense.corruption;
 }
@@ -2495,14 +2503,14 @@ function addChronicle(state, entry) {
   if (entries.length > CHRONICLE_MAX) entries.splice(0, entries.length - CHRONICLE_MAX);
 }
 function detectMilestones(state, prev) {
-  const playerId2 = state.playerNationId;
-  const player = state.nations[playerId2];
+  const playerId = state.playerNationId;
+  const player = state.nations[playerId];
   if (!player) return;
-  const prevPlayer = prev.nations[playerId2];
+  const prevPlayer = prev.nations[playerId];
   if (!prevPlayer) return;
   const turn = state.turn;
-  const provs = provincesOf(playerId2, state.provinces);
-  const prevProvs = provincesOf(playerId2, prev.provinces);
+  const provs = provincesOf(playerId, state.provinces);
+  const prevProvs = provincesOf(playerId, prev.provinces);
   const totalPop = provs.reduce((s, p) => s + p.population, 0);
   const prevPop = prevProvs.reduce((s, p) => s + p.population, 0);
   if (turn === 1 && !state.chronicle.some((c) => c.kind === "founding")) {
@@ -2538,8 +2546,8 @@ function detectMilestones(state, prev) {
     }
   }
   if (player.atWar && !prevPlayer.atWar) {
-    const war = state.wars.find((w) => w.attackerId === playerId2 || w.defenderId === playerId2);
-    const enemy = war ? state.nations[war.attackerId === playerId2 ? war.defenderId : war.attackerId] : null;
+    const war = state.wars.find((w) => w.attackerId === playerId || w.defenderId === playerId);
+    const enemy = war ? state.nations[war.attackerId === playerId ? war.defenderId : war.attackerId] : null;
     addChronicle(state, {
       turn,
       kind: "victory",
@@ -2611,10 +2619,10 @@ function detectMilestones(state, prev) {
   }
 }
 function detectBattleMilestones(state, prev, warUpdates) {
-  const { playerNationId: playerId2, turn } = state;
+  const { playerNationId: playerId, turn } = state;
   for (const war of prev.wars) {
-    const isAttacker = war.attackerId === playerId2;
-    if (!isAttacker && war.defenderId !== playerId2) continue;
+    const isAttacker = war.attackerId === playerId;
+    if (!isAttacker && war.defenderId !== playerId) continue;
     const reports = warUpdates[war.id]?.battleReports;
     if (!reports?.length) continue;
     const r = reports[reports.length - 1];
@@ -2643,6 +2651,410 @@ function cloneGameState(state) {
   const serializable = { ...state, _relMap: void 0 };
   if (typeof structuredClone === "function") return structuredClone(serializable);
   return JSON.parse(JSON.stringify(serializable));
+}
+
+// src/engine/diplomaticHistory.ts
+function recentIncidents(incidents, turn) {
+  if (!Array.isArray(incidents)) return [];
+  const counts = /* @__PURE__ */ new Map();
+  const spies = /* @__PURE__ */ new Set();
+  const kept2 = [];
+  for (let i = incidents.length - 1; i >= 0; i--) {
+    const entry = incidents[i];
+    if (!entry || !Number.isFinite(entry.impact) || !Number.isInteger(entry.turn) || entry.turn > turn || turn - entry.turn > 30) continue;
+    const actor = entry.actorId;
+    const count = counts.get(actor) ?? 0;
+    const spy = entry.kind === "espionage" && !spies.has(actor);
+    if (count >= 4 && !spy) continue;
+    if (spy) spies.add(actor);
+    kept2.push(entry);
+    counts.set(actor, count + 1);
+  }
+  return kept2.reverse();
+}
+function ensureMemory(state, nationId) {
+  state.aiMemory ??= {};
+  return state.aiMemory[nationId] ??= { rivalScore: 0, partnerScore: 0, watchScore: 0, lastUpdated: state.turn };
+}
+function rememberCession(state, provinceId, from, to) {
+  const winner = state.aiMemory?.[to]?.territory;
+  if (winner?.revengeProvinceId === provinceId) delete winner.revengeProvinceId;
+  if (winner?.desiredProvinceId === provinceId) delete winner.desiredProvinceId;
+  const loser = ensureMemory(state, from);
+  const territory = loser.territory ??= { pressure: 0, lastUpdated: state.turn };
+  territory.revengeProvinceId = provinceId;
+  territory.pressure = Math.max(territory.pressure, 70);
+  territory.lastUpdated = loser.lastUpdated = state.turn;
+}
+function recordDiplomaticIncident(state, observerId, actorId, kind, impact, summary) {
+  const memory = ensureMemory(state, observerId);
+  const incident = {
+    actorId,
+    kind,
+    impact: Math.max(-30, Math.min(30, Math.round(impact))),
+    turn: state.turn,
+    summary
+  };
+  const previous = Array.isArray(memory.incidents) ? memory.incidents : [];
+  memory.incidents = recentIncidents([...previous, incident], state.turn);
+  memory.lastUpdated = state.turn;
+  if (impact < 0) {
+    memory.rivalId = actorId;
+    memory.rivalScore = Math.min(100, Math.max(memory.rivalScore, Math.abs(impact) * 2.5));
+  } else {
+    memory.partnerId = actorId;
+    memory.partnerScore = Math.min(100, Math.max(memory.partnerScore, impact * 2.5));
+  }
+}
+function bilateralMemory(state, observer, actor) {
+  const incidents = state.aiMemory?.[observer]?.incidents;
+  if (!Array.isArray(incidents) || !incidents.length) return { recent: [], score: 0 };
+  const recent = incidents.filter((e) => e?.actorId === actor && e.turn <= state.turn && state.turn - e.turn <= 30 && Number.isFinite(e.impact)).slice(-4);
+  const score = recent.reduce((sum, e) => sum + e.impact * (1 - (state.turn - e.turn) / 40), 0);
+  return { recent, score: clamp(Math.round(score), -100, 100) };
+}
+
+// src/engine/foreignPolicy.ts
+function profile(interest, focus, research, policy, stance) {
+  return { interest, focus, research, policy, stance };
+}
+var PROFILES = {
+  balanced: profile("court", "trade", "admin", "census", "pragmatic"),
+  commerce: profile("markets", "trade", "admin", "merchant_guild", "pragmatic"),
+  maritime: profile("markets", "trade", "agri", "infrastructure_plan", "pragmatic"),
+  mercantilist: profile("markets", "trade", "admin", "merchant_guild", "conciliatory"),
+  technocracy: profile("scholars", "research", "admin", "education_reform", "pragmatic"),
+  scholarly: profile("scholars", "research", "culture", "education_reform", "pragmatic"),
+  welfare: profile("harvest", "trade", "agri", "welfare", "conciliatory"),
+  religiosity: profile("faith", "research", "culture", "state_religion", "conciliatory"),
+  militarism: profile("borders", "expansion", "mil", "military_reform", "firm"),
+  expansionist: profile("borders", "expansion", "mil", "infrastructure_plan", "pragmatic"),
+  authoritarian: profile("court", "defense", "mil", "census", "conciliatory"),
+  centralization: profile("court", "research", "admin", "census", "pragmatic"),
+  feudal: profile("court", "defense", "agri", "land_privilege", "conciliatory"),
+  revolutionary: profile("autonomy", "expansion", "culture", "civic_reform", "firm"),
+  isolationist: profile("autonomy", "defense", "agri", "infrastructure_plan", "conciliatory")
+};
+function nationalProfile(nation) {
+  return Object.prototype.hasOwnProperty.call(PROFILES, nation.character) ? PROFILES[nation.character] : PROFILES.balanced;
+}
+var interests = {
+  n01: "borders",
+  n02: "markets",
+  n03: "scholars",
+  n04: "court",
+  n05: "autonomy",
+  n_med_rome: "borders",
+  n_med_carthage: "markets",
+  n_med_syracuse: "scholars",
+  n_me_persia: "court",
+  n_me_parthia: "borders",
+  n_ea_qin: "borders",
+  n_ea_han: "scholars",
+  n_sa_maurya: "harvest",
+  n_na_egypt: "faith",
+  n_na_carthage: "markets",
+  n_am_inca: "harvest",
+  n_am_aztec: "faith",
+  n_am_maya: "scholars",
+  n_ee_kievan: "markets",
+  n_ca_xiongnu: "autonomy",
+  n_we_frank: "court",
+  n_oc_srivijaya: "harvest"
+};
+function nationalInterest(nation) {
+  if (Object.prototype.hasOwnProperty.call(interests, nation.id)) return interests[nation.id];
+  if (nation.character === "balanced") {
+    switch (nation.government.type) {
+      case "theocracy":
+      case "priest_king":
+        return "faith";
+      case "republic":
+      case "merchant_republic":
+        return "markets";
+      case "federation":
+      case "tribe":
+        return "autonomy";
+      case "empire":
+      case "junta":
+        return "borders";
+    }
+  }
+  return nationalProfile(nation).interest;
+}
+function treatyGap(nation, memory) {
+  const interest = nationalInterest(nation);
+  const floor = interest === "markets" ? -13 : interest === "autonomy" || interest === "court" ? -5 : -9;
+  return Math.max(0, floor - memory);
+}
+function tradeRelationFloor(state, left, right) {
+  return getActiveAccord(state, left, right, "security") ? -10 : 0;
+}
+function treatyObjection(state, targetId, visitorId) {
+  const target = state.nations[targetId];
+  return target && treatyGap(target, bilateralMemory(state, targetId, visitorId).score) ? "\u65E7\u6028\u672A\u89E3\uFF0C\u5148\u9063\u4F7F\u6216\u4F1A\u8C08\u4FEE\u590D\u5173\u7CFB" : null;
+}
+var priorities = {
+  markets: ["trade", "\u5546\u4F1A\u8981\u627E\u6709\u94B1\u6536\u8D27\u7684\u4E70\u5BB6\u3002"],
+  harvest: ["trade", "\u7CAE\u4ED3\u6BD4\u56FD\u5E93\u91CD\u8981\uFF0C\u6211\u4EEC\u770B\u91CD\u6709\u4F59\u7CAE\u7684\u4F19\u4F34\u3002"],
+  scholars: ["technology", "\u8BA9\u5B66\u8005\u5E26\u7740\u65B0\u77E5\u8BC6\u56DE\u6765\uFF0C\u4E92\u8BBF\u624D\u6709\u610F\u4E49\u3002"],
+  court: ["security", "\u6211\u4EEC\u66F4\u4FE1\u4EFB\u653F\u5C40\u7A33\u5B9A\u3001\u5B88\u5F97\u4F4F\u627F\u8BFA\u7684\u671D\u5EF7\u3002"],
+  faith: ["normalization", "\u4FE1\u4EF0\u76F8\u8FD1\u5BB9\u6613\u4EA4\u5FC3\uFF0C\u5F02\u4E61\u6765\u5BA2\u5148\u8C08\u548C\u89E3\u3002"],
+  autonomy: ["security", "\u4E92\u4E0D\u5E72\u6D89\u662F\u5E95\u7EBF\uFF0C\u5A01\u80C1\u8D8A\u5C11\u8D8A\u597D\u3002"],
+  borders: ["security", "\u8FB9\u5883\u8981\u5B89\u5B81\uFF0C\u90BB\u56FD\u4E5F\u5F97\u6709\u5B88\u7EA6\u7684\u5B9E\u529B\u3002"]
+};
+function partnerFit(state, nation, other, rel) {
+  switch (nationalInterest(nation)) {
+    case "markets":
+      return clamp(other.resources.gold / 80, 0, 16);
+    case "harvest":
+      return clamp(other.resources.food / 60, 0, 16);
+    case "scholars":
+      return Math.min(16, (other.tech.admin + other.tech.culture) * 3);
+    case "court":
+      return (other.government.stability + other.government.legitimacy) / 12;
+    case "faith": {
+      const belief = state.provinces[nation.capital]?.religion;
+      return belief && belief === state.provinces[other.capital]?.religion ? 16 : 0;
+    }
+    case "autonomy":
+      return 16 - rel.threat * 0.35;
+    case "borders":
+      return Math.min(16, other.army.reduce((sum, unit) => sum + unit.size, 0) / 60);
+  }
+}
+function pairMatches(a, b, left, right) {
+  return a === left && b === right || a === right && b === left;
+}
+function isAccordActive(state, accord) {
+  const left = state.nations[accord.partyA];
+  const right = state.nations[accord.partyB];
+  return accord.expiresTurn >= state.turn && !!left && !left.defeated && !!right && !right.defeated;
+}
+function getActiveAccord(state, left, right, agenda) {
+  return state.diplomaticAccords.find(
+    (accord) => pairMatches(accord.partyA, accord.partyB, left, right) && isAccordActive(state, accord) && (!agenda || accord.agenda === agenda)
+  );
+}
+function partnerScore(state, nation, other, rel, memory = bilateralMemory(state, nation.id, other.id).score) {
+  const pact = getActiveAccord(state, nation.id, other.id, "security");
+  return Math.round(rel.relation * 0.65 + rel.trust * 0.4 + (pact ? 16 : -rel.threat * 0.2) + memory + partnerFit(state, nation, other, rel) + (rel.treaty === "trade" ? 45 : rel.treaty === "alliance" ? 55 : 0));
+}
+function negotiatingPosition(state, nation, visitor, rel, relation = rel.relation) {
+  const memory = bilateralMemory(state, nation.id, visitor.id).score;
+  const fit = Math.round((partnerFit(state, nation, visitor, rel) - 8) / 2);
+  let [agenda, reason] = priorities[nationalInterest(nation)];
+  let stance = nationalProfile(nation).stance;
+  const grievance = treatyGap(nation, memory);
+  if (rel.treaty === "truce" || relation < -20 || grievance) {
+    agenda = "normalization";
+    if (grievance) stance = "conciliatory";
+    reason = grievance ? "\u65E7\u8D26\u8FD8\u6CA1\u7B97\u6E05\u3002\u5148\u62FF\u51FA\u548C\u89E3\u7684\u8BDA\u610F\u3002" : "\u5148\u6062\u590D\u5F80\u6765\uFF0C\u518D\u8C08\u66F4\u957F\u8FDC\u7684\u4E8B\u3002";
+  } else if (nation.atWar || nation.warExhaustion > 45) {
+    agenda = "security";
+    reason = "\u773C\u4E0B\u65E0\u6687\u4E24\u9762\u5E94\u4ED8\uFF0C\u5148\u7EA6\u5B9A\u4E92\u4E0D\u4FB5\u72AF\u3002";
+  } else if (nation.resources.gold < 60 || nation.resources.food < 80) {
+    agenda = "trade";
+    stance = "pragmatic";
+    reason = "\u5E93\u85CF\u544A\u6025\uFF0C\u80FD\u5C3D\u5FEB\u901A\u5546\u624D\u662F\u5F53\u52A1\u4E4B\u6025\u3002";
+  }
+  if (agenda === "normalization" && relation >= 55 && rel.treaty !== "truce") {
+    agenda = "security";
+    reason = "\u5DF2\u6709\u4EA4\u60C5\uFF0C\u4E0B\u4E00\u6B65\u662F\u628A\u4E92\u4E0D\u4FB5\u72AF\u5199\u8FDB\u7EA6\u4E66\u3002";
+  }
+  const covered = (topic) => getActiveAccord(state, nation.id, visitor.id, topic);
+  if (rel.treaty !== "truce" && covered(agenda)) {
+    if (!covered("security")) {
+      agenda = "security";
+      reason = "\u5DF2\u6709\u4EA4\u60C5\uFF0C\u4E0B\u4E00\u6B65\u662F\u628A\u4E92\u4E0D\u4FB5\u72AF\u5199\u8FDB\u7EA6\u4E66\u3002";
+    } else if (!covered("trade") && !grievance && relation >= 5) {
+      agenda = "trade";
+      reason = "\u8FB9\u5883\u5DF2\u6709\u4FDD\u969C\uFF0C\u73B0\u5728\u53EF\u4EE5\u8C08\u901A\u5546\u4E86\u3002";
+    }
+  }
+  return { agenda, stance, reason, memory, fit };
+}
+
+// src/data/trade-routes.ts
+var TRADE_ROUTES = [
+  {
+    id: "route_silk_road",
+    name: "\u4E1D\u7EF8\u4E4B\u8DEF",
+    description: "\u6A2A\u8D2F\u4E1C\u897F\u7684\u5546\u9053\uFF0C\u8FD0\u4E1D\u7EF8\u9999\u6599\u3002",
+    endpoints: ["p03", "p15"],
+    costGold: 300,
+    prereqAdminLevel: 3,
+    yield: { gold: 60, influence: 4 },
+    length: "long",
+    throughTerrain: ["desert", "mountain"]
+  },
+  {
+    id: "route_mediterranean",
+    name: "\u5730\u4E2D\u6D77\u5546\u8DEF",
+    description: "\u8FDE\u63A5\u5730\u4E2D\u6D77\u5404\u6E2F\u7684\u6D77\u4E0A\u5546\u8DEF\u3002",
+    endpoints: ["p01", "p08"],
+    costGold: 180,
+    prereqAdminLevel: 2,
+    yield: { gold: 40, influence: 3, food: 10 },
+    length: "medium"
+  },
+  {
+    id: "route_amber_road",
+    name: "\u7425\u73C0\u4E4B\u8DEF",
+    description: "\u5317\u65B9\u7425\u73C0\u5357\u8FD0\u7684\u53E4\u8001\u5546\u9053\u3002",
+    endpoints: ["p05", "p12"],
+    costGold: 120,
+    prereqAdminLevel: 2,
+    yield: { gold: 25, influence: 2 },
+    length: "medium"
+  },
+  {
+    id: "route_grain_route",
+    name: "\u7CAE\u9053",
+    description: "\u5185\u9646\u7CAE\u8FD0\u4E13\u7EBF\uFF0C\u4FDD\u969C\u4EAC\u5E08\u4F9B\u7ED9\u3002",
+    endpoints: ["p02", "p01"],
+    costGold: 80,
+    prereqAdminLevel: 1,
+    yield: { gold: 15, influence: 1, food: 30 },
+    length: "short"
+  },
+  {
+    id: "route_iron_route",
+    name: "\u94C1\u6599\u5546\u8DEF",
+    description: "\u94C1\u77FF\u4EA7\u5730\u5230\u51B6\u70BC\u4E2D\u5FC3\u7684\u8FD0\u8F93\u7EBF\u3002",
+    endpoints: ["p07", "p04"],
+    costGold: 100,
+    prereqAdminLevel: 2,
+    yield: { gold: 20, influence: 1 },
+    length: "short"
+  },
+  {
+    id: "route_salt_road",
+    name: "\u76D0\u9053",
+    description: "\u76D0\u8FD0\u4E13\u7EBF\uFF0C\u6C11\u751F\u521A\u9700\u3002",
+    endpoints: ["p09", "p03"],
+    costGold: 90,
+    prereqAdminLevel: 1,
+    yield: { gold: 18, influence: 1, food: 5 },
+    length: "short"
+  },
+  {
+    id: "route_luxury_route",
+    name: "\u5962\u4F88\u54C1\u5546\u8DEF",
+    description: "\u8FD0\u9001\u4E1D\u7EF8\u9999\u6599\u5B9D\u77F3\u7684\u9AD8\u7AEF\u5546\u8DEF\u3002",
+    endpoints: ["p15", "p06"],
+    costGold: 220,
+    prereqAdminLevel: 3,
+    yield: { gold: 50, influence: 5 },
+    length: "medium"
+  },
+  {
+    id: "route_frontier_trade",
+    name: "\u8FB9\u5173\u4E92\u5E02",
+    description: "\u4E0E\u8FB9\u5883\u6C11\u65CF\u7684\u4E92\u5E02\u8D38\u6613\u3002",
+    endpoints: ["p10", "p14"],
+    costGold: 70,
+    prereqAdminLevel: 1,
+    yield: { gold: 12, influence: 2 },
+    length: "short"
+  }
+];
+var TRADE_ROUTE_BY_ID = Object.fromEntries(
+  TRADE_ROUTES.map((r) => [r.id, r])
+);
+var TRADE_ROUTE_IDS = TRADE_ROUTES.map((r) => r.id);
+var TRADE_ROUTE_COUNT = TRADE_ROUTES.length;
+var LENGTH_MOD = {
+  short: 1,
+  medium: 1.3,
+  long: 1.6
+};
+
+// src/engine/tradeNetwork.ts
+function permitsTrade(treaty) {
+  return treaty === "trade" || treaty === "alliance";
+}
+var contracts = [
+  {
+    id: "grain_import",
+    name: "\u7CAE\u98DF\u8F93\u5165\u7EBF",
+    description: "\u8FD0\u56DE\u53E3\u7CAE\uFF0C\u517C\u6536\u6CBF\u9014\u5546\u7A0E\u3002",
+    costGold: 80,
+    prereqAdminLevel: 1,
+    length: "short",
+    yield: { gold: 15, food: 30, influence: 1 }
+  },
+  {
+    id: "grain_export",
+    name: "\u7CAE\u98DF\u8F93\u51FA\u7EBF",
+    description: "\u6BCF\u5E74\u4EA4\u4ED8\u7CAE\u50A8\uFF0C\u6362\u53D6\u8D27\u6B3E\u4E0E\u5F71\u54CD\u529B\u3002",
+    costGold: 120,
+    prereqAdminLevel: 1,
+    length: "medium",
+    yield: { gold: 50, food: -45, influence: 3 }
+  }
+];
+function connect(contract, start, end) {
+  return { ...contract, id: [contract.id, start, end].join(":"), endpoints: [start, end] };
+}
+function tradeRouteById(id) {
+  if (Object.prototype.hasOwnProperty.call(TRADE_ROUTE_BY_ID, id)) return TRADE_ROUTE_BY_ID[id];
+  if (typeof id !== "string") return;
+  const parts = id.split(":");
+  if (parts.length !== 3 || !parts[1] || !parts[2] || parts[1] === parts[2]) return;
+  const contract = contracts.find((entry) => entry.id === parts[0]);
+  return contract && connect(contract, parts[1], parts[2]);
+}
+function marketRank(province) {
+  const coastal = province.terrain === "coast" || province.terrain === "island";
+  return Number(coastal) * 2 + Number(province.isCapital);
+}
+function tradeOffers(state, nation) {
+  if (state.provinces.p01) return TRADE_ROUTES;
+  const markets = /* @__PURE__ */ new Map();
+  for (const p of Object.values(state.provinces)) {
+    if (p.terrain === "ocean") continue;
+    const previous = markets.get(p.ownerId);
+    if (!previous || marketRank(p) > marketRank(previous) || marketRank(p) === marketRank(previous) && p.id < previous.id) {
+      markets.set(p.ownerId, p);
+    }
+  }
+  const home = markets.get(nation.id);
+  if (!home) return [];
+  const distance = (p) => (p.x - home.x) ** 2 + (p.y - home.y) ** 2;
+  const contacts = new Map(state.relations.filter((r) => r.from === nation.id).map((r) => [r.to, r]));
+  const marketsAbroad = [...markets.values()].filter((p) => contacts.has(p.ownerId) && state.nations[p.ownerId] && !state.nations[p.ownerId].defeated);
+  const rank = new Map(marketsAbroad.map((p) => {
+    const r = contacts.get(p.ownerId);
+    const signed = permitsTrade(r.treaty);
+    const minimum = tradeRelationFloor(state, r.from, r.to);
+    const open = r.treaty === "none" && r.relation >= minimum && (getRelationObj(r.to, r.from, state)?.relation ?? -100) >= minimum && !treatyObjection(state, r.to, r.from);
+    return [p.ownerId, signed ? 2 : open ? 1 : 0];
+  }));
+  marketsAbroad.sort((a, b) => rank.get(b.ownerId) - rank.get(a.ownerId) || distance(a) - distance(b) || a.id.localeCompare(b.id));
+  const pactPartners = new Set(state.diplomaticAccords.filter((a) => a.agenda === "security" && a.expiresTurn >= state.turn && (a.partyA === nation.id || a.partyB === nation.id)).map((a) => a.partyA === nation.id ? a.partyB : a.partyA));
+  return marketsAbroad.filter((port, i) => i < 3 || rank.get(port.ownerId) === 2 || pactPartners.has(port.ownerId)).flatMap((port) => contracts.map((contract) => connect(contract, home.id, port.id)));
+}
+function routeAccessBlocker(def, state, nation) {
+  const [start, end] = def.endpoints.map((id) => state.provinces[id]);
+  if (!start || !end) return "\u8DEF\u7EBF\u7AEF\u70B9\u7701\u4EFD\u4E0D\u5B58\u5728";
+  if (!def.id.includes(":")) {
+    if (start.ownerId !== nation.id && end.ownerId !== nation.id) return "\u4E24\u7AEF\u5747\u4E0D\u5F52\u672C\u56FD";
+    const partner = start.ownerId === nation.id ? end : start;
+    return getRelationObj(nation.id, partner.ownerId, state)?.treaty === "war" ? "\u53CC\u65B9\u6B63\u5728\u4EA4\u6218" : null;
+  }
+  if (start.ownerId !== nation.id) return "\u8D77\u8FD0\u5730\u5DF2\u6613\u4E3B";
+  if (end.ownerId === nation.id) return null;
+  const relation = getRelationObj(nation.id, end.ownerId, state);
+  if (state.nations[end.ownerId]?.defeated || !relation || !permitsTrade(relation.treaty)) return "\u9700\u4E0E\u5BF9\u65B9\u7B7E\u8BA2\u8D38\u6613\u534F\u5B9A";
+  return null;
+}
+function operatingRoutes(nation, state) {
+  if (!nation.activeTradeRoutes?.length) return [];
+  return [...new Set(nation.activeTradeRoutes.map((entry) => entry?.routeId))].flatMap((id) => {
+    const def = tradeRouteById(id);
+    return def && !nation.embargoedRoutes?.includes(def.id) && !routeAccessBlocker(def, state, nation) ? [def] : [];
+  });
 }
 
 // src/engine/formulas.ts
@@ -2784,10 +3196,11 @@ function warCostPerTurn(armySize2) {
     attrition: armySize2 * 0.02
   };
 }
-function relationDrift(treaty, borderClash, threat, commonEnemy) {
+function relationDrift(treaty, borderClash, threat, commonEnemy, relation = 0, trust = 0) {
   let d = 0;
   if (treaty === "trade") d += 2;
   if (treaty === "alliance") d += 1;
+  if (treaty === "none" && !borderClash && relation < 0 && trust >= 50) d += Math.min(-relation, 2);
   if (borderClash) d -= 3;
   d -= threat / 20;
   if (commonEnemy) d += 3;
@@ -3385,177 +3798,6 @@ var BUILDINGS = {
 };
 var BUILDING_LIST = Object.values(BUILDINGS);
 
-// src/data/trade-routes.ts
-var TRADE_ROUTES = [
-  {
-    id: "route_silk_road",
-    name: "\u4E1D\u7EF8\u4E4B\u8DEF",
-    description: "\u6A2A\u8D2F\u4E1C\u897F\u7684\u5546\u9053\uFF0C\u8FD0\u4E1D\u7EF8\u9999\u6599\u3002",
-    endpoints: ["p03", "p15"],
-    costGold: 300,
-    prereqAdminLevel: 3,
-    yield: { gold: 60, influence: 4 },
-    length: "long",
-    throughTerrain: ["desert", "mountain"]
-  },
-  {
-    id: "route_mediterranean",
-    name: "\u5730\u4E2D\u6D77\u5546\u8DEF",
-    description: "\u8FDE\u63A5\u5730\u4E2D\u6D77\u5404\u6E2F\u7684\u6D77\u4E0A\u5546\u8DEF\u3002",
-    endpoints: ["p01", "p08"],
-    costGold: 180,
-    prereqAdminLevel: 2,
-    yield: { gold: 40, influence: 3, food: 10 },
-    length: "medium"
-  },
-  {
-    id: "route_amber_road",
-    name: "\u7425\u73C0\u4E4B\u8DEF",
-    description: "\u5317\u65B9\u7425\u73C0\u5357\u8FD0\u7684\u53E4\u8001\u5546\u9053\u3002",
-    endpoints: ["p05", "p12"],
-    costGold: 120,
-    prereqAdminLevel: 2,
-    yield: { gold: 25, influence: 2 },
-    length: "medium"
-  },
-  {
-    id: "route_grain_route",
-    name: "\u7CAE\u9053",
-    description: "\u5185\u9646\u7CAE\u8FD0\u4E13\u7EBF\uFF0C\u4FDD\u969C\u4EAC\u5E08\u4F9B\u7ED9\u3002",
-    endpoints: ["p02", "p01"],
-    costGold: 80,
-    prereqAdminLevel: 1,
-    yield: { gold: 15, influence: 1, food: 30 },
-    length: "short"
-  },
-  {
-    id: "route_iron_route",
-    name: "\u94C1\u6599\u5546\u8DEF",
-    description: "\u94C1\u77FF\u4EA7\u5730\u5230\u51B6\u70BC\u4E2D\u5FC3\u7684\u8FD0\u8F93\u7EBF\u3002",
-    endpoints: ["p07", "p04"],
-    costGold: 100,
-    prereqAdminLevel: 2,
-    yield: { gold: 20, influence: 1 },
-    length: "short"
-  },
-  {
-    id: "route_salt_road",
-    name: "\u76D0\u9053",
-    description: "\u76D0\u8FD0\u4E13\u7EBF\uFF0C\u6C11\u751F\u521A\u9700\u3002",
-    endpoints: ["p09", "p03"],
-    costGold: 90,
-    prereqAdminLevel: 1,
-    yield: { gold: 18, influence: 1, food: 5 },
-    length: "short"
-  },
-  {
-    id: "route_luxury_route",
-    name: "\u5962\u4F88\u54C1\u5546\u8DEF",
-    description: "\u8FD0\u9001\u4E1D\u7EF8\u9999\u6599\u5B9D\u77F3\u7684\u9AD8\u7AEF\u5546\u8DEF\u3002",
-    endpoints: ["p15", "p06"],
-    costGold: 220,
-    prereqAdminLevel: 3,
-    yield: { gold: 50, influence: 5 },
-    length: "medium"
-  },
-  {
-    id: "route_frontier_trade",
-    name: "\u8FB9\u5173\u4E92\u5E02",
-    description: "\u4E0E\u8FB9\u5883\u6C11\u65CF\u7684\u4E92\u5E02\u8D38\u6613\u3002",
-    endpoints: ["p10", "p14"],
-    costGold: 70,
-    prereqAdminLevel: 1,
-    yield: { gold: 12, influence: 2 },
-    length: "short"
-  }
-];
-var TRADE_ROUTE_BY_ID = Object.fromEntries(
-  TRADE_ROUTES.map((r) => [r.id, r])
-);
-var TRADE_ROUTE_IDS = TRADE_ROUTES.map((r) => r.id);
-var TRADE_ROUTE_COUNT = TRADE_ROUTES.length;
-var LENGTH_MOD = {
-  short: 1,
-  medium: 1.3,
-  long: 1.6
-};
-
-// src/engine/tradeNetwork.ts
-var contracts = [
-  {
-    id: "grain_import",
-    name: "\u7CAE\u98DF\u8F93\u5165\u7EBF",
-    description: "\u8FD0\u56DE\u53E3\u7CAE\uFF0C\u517C\u6536\u6CBF\u9014\u5546\u7A0E\u3002",
-    costGold: 80,
-    prereqAdminLevel: 1,
-    length: "short",
-    yield: { gold: 15, food: 30, influence: 1 }
-  },
-  {
-    id: "grain_export",
-    name: "\u7CAE\u98DF\u8F93\u51FA\u7EBF",
-    description: "\u6BCF\u5E74\u4EA4\u4ED8\u7CAE\u50A8\uFF0C\u6362\u53D6\u8D27\u6B3E\u4E0E\u5F71\u54CD\u529B\u3002",
-    costGold: 120,
-    prereqAdminLevel: 1,
-    length: "medium",
-    yield: { gold: 50, food: -45, influence: 3 }
-  }
-];
-function connect(contract, start, end) {
-  return { ...contract, id: [contract.id, start, end].join(":"), endpoints: [start, end] };
-}
-function tradeRouteById(id) {
-  if (Object.prototype.hasOwnProperty.call(TRADE_ROUTE_BY_ID, id)) return TRADE_ROUTE_BY_ID[id];
-  if (typeof id !== "string") return;
-  const parts = id.split(":");
-  if (parts.length !== 3 || !parts[1] || !parts[2] || parts[1] === parts[2]) return;
-  const contract = contracts.find((entry) => entry.id === parts[0]);
-  return contract && connect(contract, parts[1], parts[2]);
-}
-function marketRank(province) {
-  const coastal = province.terrain === "coast" || province.terrain === "island";
-  return Number(coastal) * 2 + Number(province.isCapital);
-}
-function tradeOffers(state, nation) {
-  if (state.provinces.p01) return TRADE_ROUTES;
-  const markets = /* @__PURE__ */ new Map();
-  for (const p of Object.values(state.provinces)) {
-    if (p.terrain === "ocean") continue;
-    const previous = markets.get(p.ownerId);
-    if (!previous || marketRank(p) > marketRank(previous) || marketRank(p) === marketRank(previous) && p.id < previous.id) {
-      markets.set(p.ownerId, p);
-    }
-  }
-  const home = markets.get(nation.id);
-  if (!home) return [];
-  const distance = (p) => (p.x - home.x) ** 2 + (p.y - home.y) ** 2;
-  const contacts = new Map(state.relations.filter((r) => r.from === nation.id).map((r) => [r.to, r]));
-  const marketsAbroad = [...markets.values()].filter((p) => contacts.has(p.ownerId) && state.nations[p.ownerId] && !state.nations[p.ownerId].defeated);
-  const accessible = (p) => {
-    const r = contacts.get(p.ownerId);
-    return Number(r.treaty === "trade" || r.treaty === "alliance" || r.treaty === "none" && r.relation >= 0);
-  };
-  marketsAbroad.sort((a, b) => accessible(b) - accessible(a) || distance(a) - distance(b) || a.id.localeCompare(b.id));
-  const pactPartners = new Set(state.diplomaticAccords.filter((a) => a.agenda === "security" && a.expiresTurn >= state.turn && (a.partyA === nation.id || a.partyB === nation.id)).map((a) => a.partyA === nation.id ? a.partyB : a.partyA));
-  return marketsAbroad.filter((port, i) => i < 3 || pactPartners.has(port.ownerId)).flatMap((port) => contracts.map((contract) => connect(contract, home.id, port.id)));
-}
-function routeAccessBlocker(def, state, nation) {
-  const [start, end] = def.endpoints.map((id) => state.provinces[id]);
-  if (!start || !end) return "\u8DEF\u7EBF\u7AEF\u70B9\u7701\u4EFD\u4E0D\u5B58\u5728";
-  if (!def.id.includes(":")) return start.ownerId === nation.id || end.ownerId === nation.id ? null : "\u4E24\u7AEF\u5747\u4E0D\u5F52\u672C\u56FD";
-  if (start.ownerId !== nation.id) return "\u8D77\u8FD0\u5730\u5DF2\u6613\u4E3B";
-  if (end.ownerId === nation.id) return null;
-  const relation = state.relations.find((r) => r.from === nation.id && r.to === end.ownerId);
-  if (state.nations[end.ownerId]?.defeated || !relation || !["trade", "alliance"].includes(relation.treaty)) return "\u9700\u4E0E\u5BF9\u65B9\u7B7E\u8BA2\u8D38\u6613\u534F\u5B9A";
-  return null;
-}
-function operatingRoutes(nation, state) {
-  return (nation.activeTradeRoutes ?? []).flatMap((entry) => {
-    const def = tradeRouteById(entry.routeId);
-    return def && !nation.embargoedRoutes?.includes(def.id) && !routeAccessBlocker(def, state, nation) ? [def] : [];
-  });
-}
-
 // src/engine/economy.ts
 function operatingAccounts(result) {
   return {
@@ -3642,7 +3884,7 @@ function settleEconomyPure(nation, state, provs = provincesOf(nation.id, state.p
   let tradeDeals = 0;
   let tradeDepSafety = 1;
   for (const r of relationsWithLivingPartners(state, nation.id, relations)) {
-    if (r.treaty !== "trade") continue;
+    if (!permitsTrade(r.treaty)) continue;
     tradeDeals++;
     if (r.relation < 0) tradeDepSafety = Math.min(tradeDepSafety, 1 - r.tradeDep / 200);
   }
@@ -3799,20 +4041,20 @@ function spend(nation, gold, wood = 0, iron = 0) {
 }
 
 // src/engine/turnIntel.ts
-function collectWorldEvents(previous, current2, playerId2, playerProvinces) {
+function collectWorldEvents(previous, current2, playerId, playerProvinces) {
   const events = [];
   const neighbors = /* @__PURE__ */ new Set();
   for (const province of playerProvinces) {
     for (const adjacentId of province.adjacent) {
       const oldOwner = previous.provinces[adjacentId]?.ownerId;
-      if (oldOwner && oldOwner !== playerId2) neighbors.add(oldOwner);
+      if (oldOwner && oldOwner !== playerId) neighbors.add(oldOwner);
       const adjacent = current2.provinces[adjacentId];
-      if (adjacent && adjacent.ownerId !== playerId2) neighbors.add(adjacent.ownerId);
+      if (adjacent && adjacent.ownerId !== playerId) neighbors.add(adjacent.ownerId);
     }
   }
   for (const war of current2.wars) {
     if (previous.wars.some((candidate) => candidate.id === war.id)) continue;
-    if (war.attackerId !== playerId2 && war.defenderId !== playerId2 && !neighbors.has(war.attackerId) && !neighbors.has(war.defenderId)) continue;
+    if (war.attackerId !== playerId && war.defenderId !== playerId && !neighbors.has(war.attackerId) && !neighbors.has(war.defenderId)) continue;
     const attacker = current2.nations[war.attackerId];
     const defender = current2.nations[war.defenderId];
     const target = current2.provinces[war.targetProvinceId];
@@ -3820,14 +4062,14 @@ function collectWorldEvents(previous, current2, playerId2, playerProvinces) {
   }
   for (const [nationId, nation] of Object.entries(current2.nations)) {
     const oldNation = previous.nations[nationId];
-    if (oldNation && !oldNation.defeated && nation.defeated && nationId !== playerId2 && neighbors.has(nationId)) {
+    if (oldNation && !oldNation.defeated && nation.defeated && nationId !== playerId && neighbors.has(nationId)) {
       events.push(`\u2620 ${nation.name} \u706D\u4EA1`);
     }
   }
   const oldTreaties = new Map(previous.relations.map((r) => [`${r.from}|${r.to}`, r]));
   const announced = /* @__PURE__ */ new Set();
   for (const { from, to, treaty } of current2.relations) {
-    const involvesPlayer = from === playerId2 || to === playerId2;
+    const involvesPlayer = from === playerId || to === playerId;
     if (!involvesPlayer && !neighbors.has(from) && !neighbors.has(to)) continue;
     const pair = from < to ? `${from}|${to}` : `${to}|${from}`;
     if (announced.has(pair)) continue;
@@ -3835,19 +4077,19 @@ function collectWorldEvents(previous, current2, playerId2, playerProvinces) {
     if (treaty === "alliance" && old?.treaty !== "alliance") {
       events.push(`\u{1F91D} ${current2.nations[from]?.name ?? from} \u4E0E ${current2.nations[to]?.name ?? to} \u7ED3\u76DF`);
     } else if (involvesPlayer && treaty === "none" && old?.treaty === "truce" && old.truceTurns > 0) {
-      const other = from === playerId2 ? to : from;
+      const other = from === playerId ? to : from;
       events.push(`\u{1F54A} \u4E0E ${current2.nations[other]?.name ?? other} \u505C\u6218\u5230\u671F\uFF0C\u53EF\u518D\u5BA3\u6218`);
     } else continue;
     announced.add(pair);
   }
   return events.slice(-10);
 }
-function collectPlayerProvinceChanges(previous, current2, playerId2) {
+function collectPlayerProvinceChanges(previous, current2, playerId) {
   const changes = [];
   for (const [provinceId, province] of Object.entries(current2.provinces)) {
     const oldProvince = previous.provinces[provinceId];
     if (!oldProvince || oldProvince.ownerId === province.ownerId) continue;
-    if (oldProvince.ownerId !== playerId2 && province.ownerId !== playerId2) continue;
+    if (oldProvince.ownerId !== playerId && province.ownerId !== playerId) continue;
     changes.push({
       id: provinceId,
       name: province.name,
@@ -3935,8 +4177,8 @@ var commonersReaction = (delta) => fr("commoners", delta);
 var noblesReaction = (delta) => fr("nobles", delta);
 var militaryReaction = (delta) => fr("military", delta);
 var fra = (...items) => items;
-function option(text, effects, aiWeight) {
-  return { text, effects, aiWeight };
+function option(text2, effects, aiWeight) {
+  return { text: text2, effects, aiWeight };
 }
 function recurring(weight, cooldown) {
   return { weight, cooldown, unique: false };
@@ -3949,10 +4191,59 @@ var uniqueFollowUp = oneTime(0, 0);
 function fromTurn(minTurn, conditions) {
   return { minTurn, ...conditions };
 }
-function defineEvent(id, title, description, category, trigger, frequency, options) {
-  return { id, title, description, category, trigger, ...frequency, options };
+function defineEvent(id, title, description, category2, trigger, frequency, options) {
+  return { id, title, description, category: category2, trigger, ...frequency, options };
 }
 var EVENTS = [
+  defineEvent(
+    "evt_public_pledge",
+    "\u4E09\u5E74\u4E4B\u8BFA",
+    "\u4E00\u645E\u7530\u5951\uFF0C\u4E00\u628A\u9A7F\u7AD9\u7684\u65E7\u94A5\u5319\u3002\u519C\u6237\u548C\u5546\u961F\u90FD\u60F3\u8BF7\u4F60\u5728\u8BCF\u4E66\u4E0A\u843D\u5370\u3002\u5F80\u540E\u4E09\u5E74\uFF0C\u5B88\u8BFA\u4E24\u5E74\u5373\u53EF\u5151\u73B0\uFF0C\u5931\u7EA6\u4E24\u5E74\u987B\u8D54\u4ED860\u91D1\u6216\u5931\u53BB5\u70B9\u6CD5\u7EDF\u3002",
+    "politics",
+    {},
+    uniqueFollowUp,
+    [
+      option("\u7ED9\u519C\u6237\u51CF\u7A0E", { factionSat: commonersReaction(3) }, 1),
+      option("\u4E3A\u5546\u961F\u4FDD\u8DEF", { factionSat: fr("merchants", 3) }, 1),
+      option("\u6682\u4E0D\u843D\u5370", {}, 1)
+    ]
+  ),
+  defineEvent(
+    "evt_tax_kept",
+    "\u8352\u7530\u751F\u70DF",
+    "\u7B2C\u4E8C\u6B21\u51CF\u7A0E\u540E\uFF0C\u6751\u5916\u8352\u7530\u4E0A\u642D\u8D77\u4E86\u8349\u68DA\u3002\u65B0\u6765\u7684\u4F43\u6237\u60F3\u8981\u5730\u5951\uFF0C\u4E61\u8001\u5374\u60F3\u628A\u5730\u7559\u4F5C\u4E49\u4ED3\u7530\u3002",
+    "politics",
+    {},
+    uniqueFollowUp,
+    [
+      option("\u7ED9\u4F43\u6237\u53D1\u5730\u5951", { population: 45, legitimacy: 3 }, 1),
+      option("\u7559\u4F5C\u4E49\u4ED3\u7530", { food: 90, stability: 3 }, 1)
+    ]
+  ),
+  defineEvent(
+    "evt_trade_kept",
+    "\u9A7F\u8DEF\u91CD\u5F00",
+    "\u5546\u961F\u5DF2\u5728\u4E24\u4E2A\u5E74\u5934\u5E73\u5B89\u5F52\u6765\u3002\u5546\u4F1A\u9001\u6765\u4E00\u7BB1\u94F6\u5E01\u548C\u4E00\u518C\u6CBF\u9014\u7ED8\u5236\u7684\u6C34\u9646\u56FE\uFF0C\u53EA\u8BF7\u671D\u5EF7\u62E9\u4E00\u6536\u4E0B\u3002",
+    "economy",
+    {},
+    uniqueFollowUp,
+    [
+      option("\u6536\u94F6\u5145\u5E93", { gold: 100 }, 1),
+      option("\u6284\u7ED8\u6C34\u9646\u56FE", { sciPt: 12, influence: 5 }, 1)
+    ]
+  ),
+  defineEvent(
+    "evt_pledge_broken",
+    "\u8BCF\u4E66\u4E0A\u7684\u65E7\u5370",
+    "\u8BF7\u613F\u4EBA\u7B2C\u4E8C\u6B21\u7A7A\u624B\u800C\u5F52\u3002\u4ED6\u4EEC\u628A\u5F53\u5E74\u7684\u8BCF\u4E66\u9001\u56DE\u5BAB\u95E8\uFF0C\u5370\u6CE5\u5DF2\u7ECF\u892A\u8272\uFF0C\u5B57\u8FF9\u4F9D\u7136\u5206\u660E\u3002",
+    "politics",
+    {},
+    uniqueFollowUp,
+    [
+      option("\u5F53\u4F17\u8BA4\u8FC7", { legitimacy: -5 }, 1),
+      option("\u62E8\u6B3E\u8D54\u4ED8", { gold: -60 }, 1)
+    ]
+  ),
   defineEvent(
     "evt_eastern_reform",
     "\u5F00\u56FD\u8BAE\u653F",
@@ -5156,6 +5447,36 @@ var EVENT_BY_ID = Object.fromEntries(
 var EVENT_IDS = EVENTS.map((e) => e.id);
 var EVENT_COUNT = EVENTS.length;
 
+// src/gameplay/publicPledge.ts
+var PLEDGE_EVENT = "evt_public_pledge";
+var PLEDGE_TURN = 2;
+var kept = { tax: "evt_tax_kept", trade: "evt_trade_kept" };
+var broken = "evt_pledge_broken";
+var outcomes = [kept.tax, kept.trade, broken];
+function outcome({ kind, years }) {
+  const successes = years.filter(Boolean).length;
+  if (successes >= 2) return kept[kind];
+  if (years.length - successes >= 2) return broken;
+}
+function alreadyResolved(state, eventId) {
+  return state.eventCooldowns.some((row) => row.eventId === eventId && (row.nationId ?? state.playerNationId) === state.playerNationId);
+}
+function isPledgeEvent(eventId) {
+  return eventId === PLEDGE_EVENT || outcomes.includes(eventId);
+}
+function validPledgeDecision(state, nationId, eventId) {
+  if (!isPledgeEvent(eventId)) return true;
+  if (nationId !== state.playerNationId || state.sharedChronicles || alreadyResolved(state, eventId)) return false;
+  return eventId === PLEDGE_EVENT ? state.turn === PLEDGE_TURN && !state.publicPledge : !!state.publicPledge && outcome(state.publicPledge) === eventId;
+}
+function settlePledge(state, eventId, option2) {
+  if (eventId === PLEDGE_EVENT && option2 < 2) {
+    state.publicPledge = { kind: option2 === 0 ? "tax" : "trade", years: [] };
+  } else {
+    delete state.publicPledge;
+  }
+}
+
 // src/gameplay/stateOwnership.ts
 var NEUTRAL_PROVINCE_OWNER_IDS = /* @__PURE__ */ new Set(["barbarian"]);
 function isValidProvinceOwner(state, ownerId) {
@@ -5163,27 +5484,42 @@ function isValidProvinceOwner(state, ownerId) {
 }
 
 // src/gameplay/stateHygiene.ts
-function validPendingEvents(state) {
+function normalizePendingEvents(state) {
   const pendingKeys = /* @__PURE__ */ new Set();
-  return (state.pendingEvents ?? []).filter((entry) => {
+  state.pendingEvents = (state.pendingEvents ?? []).filter((entry) => {
     if (!entry || !state.nations[entry.nationId] || state.nations[entry.nationId].defeated || !Object.prototype.hasOwnProperty.call(EVENT_BY_ID, entry.eventId)) return false;
+    if (!validPledgeDecision(state, entry.nationId, entry.eventId)) return false;
     const key = `${entry.nationId}|${entry.eventId}`;
     if (pendingKeys.has(key)) return false;
     pendingKeys.add(key);
     return true;
   });
+  const options = state.pendingEventOptions;
+  if (!options || !pendingKeys.has(`${options.nationId}|${options.eventId}`)) state.pendingEventOptions = null;
 }
 
 // src/shared-world/nationView.ts
+function scopeRecords(entries, owner) {
+  return entries.some((e) => !e.nationId) ? entries.map((e) => e.nationId ? e : { ...e, nationId: owner }) : entries;
+}
 function sharedNationView(state, nationId) {
-  const history = state.sharedHistories?.[nationId] ?? state.history.filter((r) => r.nationId === nationId);
+  const sharedHistories = state.sharedHistories ?? {};
+  if (!state.sharedHistories) {
+    for (const report of state.history) (sharedHistories[report.nationId] ??= []).push(report);
+  }
+  const sharedFocuses = state.sharedFocuses ?? { [state.playerNationId]: state.strategyFocus ?? "balance" };
+  const history = sharedHistories[nationId] ?? [];
   const lastReport = history[history.length - 1] ?? (state.lastReport?.nationId === nationId ? state.lastReport : null);
   return {
     ...state,
     playerNationId: nationId,
     history,
     lastReport,
-    strategyFocus: state.sharedFocuses?.[nationId] ?? (state.playerNationId === nationId ? state.strategyFocus : void 0) ?? "balance",
+    sharedFocuses,
+    sharedHistories,
+    triggeredEvents: scopeRecords(state.triggeredEvents, state.playerNationId),
+    eventCooldowns: scopeRecords(state.eventCooldowns, state.playerNationId),
+    strategyFocus: sharedFocuses[nationId] ?? "balance",
     nations: Object.fromEntries(Object.entries(state.nations).map(([id, n3]) => [id, n3.isPlayer === (id === nationId) ? n3 : { ...n3, isPlayer: id === nationId }]))
   };
 }
@@ -5588,77 +5924,10 @@ var LAWS_BY_CATEGORY = {
 
 // src/engine/politics.ts
 function settlePolitics(nation, state, provs = provincesOf(nation.id, state.provinces)) {
-  const fw = factionWeightedSat(nation.factions);
-  const avgUnrest = provs.length ? provs.reduce((s, p) => s + p.unrest, 0) / provs.length : 0;
-  const rebellionProvCount = provs.filter((p) => p.rebellionRisk >= 100).length;
-  const dStab = stabilityDelta(
-    nation.government.legitimacy,
-    fw.weighted,
-    fw.totalPower,
-    avgUnrest,
-    nation.warExhaustion,
-    rebellionProvCount
-  );
-  let finalDelta = dStab;
-  if (nation.civilWar?.active) {
-    finalDelta -= 3;
-  }
-  const stab = nation.government.stability;
-  const atWar2 = nation.civilWar?.active;
-  if (stab < 40) {
-    finalDelta = Math.max(finalDelta, atWar2 ? 2 : 5);
-  } else if (stab < 60) {
-    finalDelta = Math.max(finalDelta, atWar2 ? 1 : 3);
-  } else if (stab < 75) {
-    finalDelta = Math.max(finalDelta, atWar2 ? 0 : 1.5);
-  } else {
-    finalDelta = Math.max(finalDelta, -2);
-  }
-  nation.government.stability = clamp(nation.government.stability + finalDelta, 0, 100);
-  const reformShockTurns = nation.activePolicies.filter(
-    (p) => state.turn - p.enactedTurn < 3
-  ).length > 0 ? 1 : 0;
-  const dLegit = legitimacyDelta(fw.avgSat, nation.government.corruption, nation.warExhaustion, reformShockTurns);
-  nation.government.legitimacy = clamp(nation.government.legitimacy + dLegit, 0, 100);
-  nation.government.legitimacy = clamp(nation.government.legitimacy + nation.tech.culture * 0.3, 0, 100);
-  const hasAntiCorruption = nation.activePolicies.some((p) => p.policyId === "anti_corruption");
-  let corruptionDelta;
-  if (hasAntiCorruption) {
-    corruptionDelta = -1;
-  } else if (nation.government.stability >= 70) {
-    corruptionDelta = -0.2;
-  } else if (nation.government.stability >= 50) {
-    corruptionDelta = 0.1;
-  } else {
-    corruptionDelta = 0.4;
-  }
-  nation.government.corruption = clamp(nation.government.corruption + corruptionDelta, 0, 100);
-  const cm = nationalCharacterMods(nation.activeCharacterBonuses);
-  if (cm.stabilityMod) nation.government.stability = clamp(nation.government.stability + cm.stabilityMod, 0, 100);
-  if (cm.legitimacyMod) nation.government.legitimacy = clamp(nation.government.legitimacy + cm.legitimacyMod, 0, 100);
-  if (cm.efficiencyMod) nation.government.efficiency = clamp(nation.government.efficiency + cm.efficiencyMod, 0, 100);
-  if (cm.corruptionMod) nation.government.corruption = clamp(nation.government.corruption + cm.corruptionMod, 0, 100);
-  const factionSatMap = { nobles: cm.noblesSat, merchants: cm.merchantsSat, military: cm.militarySat, commoners: cm.commonersSat, clergy: cm.clergySat };
-  for (const f of nation.factions) {
-    const delta = factionSatMap[f.id];
-    if (delta) f.satisfaction = clamp(f.satisfaction + delta * 0.1, 0, 100);
-  }
-  const govDef = GOVERNMENTS[nation.government.type];
-  if (govDef?.perTurn) {
-    const pt = govDef.perTurn;
-    if (pt.legitimacy) nation.government.legitimacy = clamp(nation.government.legitimacy + pt.legitimacy, 0, 100);
-    if (pt.stability) nation.government.stability = clamp(nation.government.stability + pt.stability, 0, 100);
-    if (pt.efficiency) nation.government.efficiency = clamp(nation.government.efficiency + pt.efficiency, 0, 100);
-    if (pt.corruption) nation.government.corruption = clamp(nation.government.corruption + pt.corruption, 0, 100);
-    if (pt.factionSat) {
-      const fsMap = pt.factionSat;
-      for (const f of nation.factions) {
-        const d = fsMap[f.id];
-        if (d) f.satisfaction = clamp(f.satisfaction + d, 0, 100);
-      }
-    }
-  }
-  return { stabilityDelta: dStab, legitimacyDelta: dLegit };
+  const result = settlePoliticsPure(nation, state, provs);
+  Object.assign(nation.government, result.govFinal);
+  for (const faction of nation.factions) faction.satisfaction = result.factionSatFinal[faction.id];
+  return { stabilityDelta: result.stabilityDelta, legitimacyDelta: result.legitimacyDelta };
 }
 function canEnactPolicy(nation, policyId) {
   const def = POLICIES.find((p) => p.id === policyId);
@@ -5751,38 +6020,15 @@ function enactLaw(nation, lawId, state) {
   }
   return { ok: true };
 }
-function lawPerTurnEffects(nation, provs) {
-  applyLawPerTurnEffectFinals(provs, lawPerTurnEffectsPure(nation, provs));
-}
-function applyLawPerTurnEffectFinals(provs, finals) {
-  const byId = new Map(provs.map((p) => [p.id, p]));
-  for (const [provId, final] of Object.entries(finals)) {
-    const p = byId.get(provId);
-    if (!p) continue;
-    if (final.unrest !== void 0) p.unrest = final.unrest;
-    if (final.rebellionRisk !== void 0) p.rebellionRisk = final.rebellionRisk;
+function annualLawModifiers(nation) {
+  let unrestReduction = 0;
+  let rebellionReduction = 0;
+  for (const { lawId } of nation.activeLaws) {
+    const effects = LAWS.find((law) => law.id === lawId)?.effects;
+    unrestReduction += effects?.unrestReduction ?? 0;
+    rebellionReduction += effects?.rebellionReduction ?? 0;
   }
-}
-function lawPerTurnEffectsPure(nation, provs) {
-  const finals = {};
-  for (const al of nation.activeLaws) {
-    const def = LAWS.find((l) => l.id === al.lawId);
-    if (!def) continue;
-    const e = def.effects;
-    if (e.unrestReduction) {
-      for (const p of provs) {
-        const cur = finals[p.id]?.unrest ?? p.unrest;
-        finals[p.id] = { ...finals[p.id], unrest: clamp(cur - e.unrestReduction, 0, 100) };
-      }
-    }
-    if (e.rebellionReduction) {
-      for (const p of provs) {
-        const cur = finals[p.id]?.rebellionRisk ?? p.rebellionRisk;
-        finals[p.id] = { ...finals[p.id], rebellionRisk: clamp(cur - e.rebellionReduction, 0, 100) };
-      }
-    }
-  }
-  return finals;
+  return { unrestReduction, rebellionReduction };
 }
 function maxManageableProvinces(nation) {
   return maxProvinces(
@@ -5818,7 +6064,7 @@ function settlePoliticsPure(nation, state, provs = provincesOf(nation.id, state.
   else if (stab < 75) finalDelta = Math.max(finalDelta, atWar2 ? 0 : 1.5);
   else finalDelta = Math.max(finalDelta, -2);
   let finalStab = clamp(nation.government.stability + finalDelta, 0, 100);
-  const reformShockTurns = nation.activePolicies.filter((p) => state.turn - p.enactedTurn < 3).length > 0 ? 1 : 0;
+  const reformShockTurns = nation.activePolicies.some((p) => state.turn - p.enactedTurn < 3) ? 1 : 0;
   const dLegit = legitimacyDelta(fw.avgSat, nation.government.corruption, nation.warExhaustion, reformShockTurns);
   let finalLegit = clamp(nation.government.legitimacy + dLegit, 0, 100);
   finalLegit = clamp(finalLegit + nation.tech.culture * 0.3, 0, 100);
@@ -5864,6 +6110,55 @@ function settlePoliticsPure(nation, state, provs = provincesOf(nation.id, state.
     govFinal: { stability: finalStab, legitimacy: finalLegit, corruption: finalCorruption, efficiency: finalEfficiency },
     factionSatFinal
   };
+}
+
+// src/engine/culture.ts
+function settleCulture(nation, state, provs, provFinal) {
+  const { unrestReduction, rebellionReduction } = annualLawModifiers(nation);
+  const culturePolicy = "assimilate";
+  const religionPolicy = "tolerant";
+  const capital = state.provinces[nation.capital];
+  const cultureTechBonus = nation.tech.culture * 0.5 + (nation.policyMods?.assimilationMod ?? 0);
+  for (const p of provs) {
+    const unrest = clamp(p.unrest - unrestReduction, 0, 100);
+    const cultureDiff = !!capital && p.culture !== capital.culture;
+    const religionDiff = !!capital && p.religion !== capital.religion;
+    const farFromCapital = !capital || p.id !== capital.id && !capital.adjacent.includes(p.id) && !capital.adjacent.some((id) => state.provinces[id]?.adjacent.includes(p.id));
+    const dAssim = assimilationDelta(
+      p.buildings.filter((b) => b.defId === "road").length,
+      culturePolicy,
+      nation.government.efficiency,
+      cultureDiff,
+      farFromCapital
+    ) + cultureTechBonus;
+    const finalAssim = clamp(p.assimilation + dAssim, 0, 100);
+    const dLoy = loyaltyDelta(
+      nation.government.stability,
+      finalAssim,
+      p.garrison > 0,
+      unrest,
+      nation.activeCharacterBonuses.includes("welfare")
+    );
+    const finalLoy = clamp(p.loyalty + dLoy, 0, 100);
+    const finalReb = clamp(computeRebellion({
+      unrest,
+      cultureDiff,
+      religionDiff,
+      religionPolicy,
+      garrison: p.garrison,
+      stability: nation.government.stability
+    }) - rebellionReduction, 0, 100);
+    if (provFinal) provFinal[p.id] = { unrest, assimilation: finalAssim, loyalty: finalLoy, rebellionRisk: finalReb };
+    else {
+      p.unrest = unrest;
+      p.assimilation = finalAssim;
+      p.loyalty = finalLoy;
+      p.rebellionRisk = finalReb;
+    }
+  }
+}
+function settleCultureReligion(nation, state, provs = provincesOf(nation.id, state.provinces)) {
+  settleCulture(nation, state, provs);
 }
 
 // src/engine/population.ts
@@ -5958,914 +6253,6 @@ function settlePopulationPure(nation, provinces, foodShortage, tradeFree, atWar2
     factionSatFinal[factionId] = clamp(current2 + (avgSum / cnt - current2) * 0.3, 0, 100);
   }
   return { totalGrowth, classSatChanges, popDelta, classSatDelta, factionSatFinal };
-}
-
-// src/data/terrain.ts
-var TERRAIN_LABELS = {
-  plain: "\u5E73\u539F",
-  hill: "\u4E18\u9675",
-  mountain: "\u5C71\u5730",
-  coast: "\u6D77\u5CB8",
-  forest: "\u68EE\u6797",
-  desert: "\u6C99\u6F20",
-  tundra: "\u82D4\u539F",
-  jungle: "\u4E1B\u6797",
-  swamp: "\u6CBC\u6CFD",
-  ocean: "\u6D77\u6D0B",
-  island: "\u5C9B\u5C7F"
-};
-function terrainLabel(terrain) {
-  return TERRAIN_LABELS[terrain] ?? terrain;
-}
-
-// src/utils/id.ts
-function entitySequenceFromId(id) {
-  if (typeof id !== "string") return 0;
-  const match = /^entity_([0-9a-z]+)_/.exec(id);
-  if (!match) return 0;
-  const value = Number.parseInt(match[1], 36);
-  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
-}
-function allocateEntityId(state, prefix = "id") {
-  const current2 = Number.isSafeInteger(state.entityIdCounter) && state.entityIdCounter >= 0 ? state.entityIdCounter : 0;
-  state.entityIdCounter = current2 + 1;
-  return `entity_${state.entityIdCounter.toString(36)}_${prefix}`;
-}
-
-// src/engine/summits.ts
-var SUMMIT_AGENDAS = {
-  trade: {
-    label: "\u7ECF\u8D38\u5F00\u653E",
-    description: "\u5546\u8BA8\u5E02\u573A\u51C6\u5165\u3001\u5173\u7A0E\u534F\u8C03\u4E0E\u957F\u671F\u8D38\u6613\u4F9D\u5B58\u3002",
-    agreementName: "\u53CC\u8FB9\u7ECF\u8D38\u6846\u67B6",
-    duration: 6
-  },
-  security: {
-    label: "\u5B89\u5168\u4E0E\u4E0D\u4FB5\u72AF",
-    description: "\u964D\u4F4E\u8BEF\u5224\u4E0E\u8FB9\u5883\u538B\u529B\uFF0C\u5E76\u4EE5\u591A\u5E74\u4E0D\u4FB5\u72AF\u627F\u8BFA\u7EA6\u675F\u53CC\u65B9\u3002",
-    agreementName: "\u53CC\u8FB9\u4E0D\u4FB5\u72AF\u58F0\u660E",
-    duration: 8
-  },
-  normalization: {
-    label: "\u5173\u7CFB\u6B63\u5E38\u5316",
-    description: "\u4FEE\u590D\u654C\u610F\u3001\u6062\u590D\u4E92\u4FE1\u5E76\u9010\u6B65\u964D\u4F4E\u5F7C\u6B64\u5A01\u80C1\u8BA4\u77E5\u3002",
-    agreementName: "\u5173\u7CFB\u6B63\u5E38\u5316\u8DEF\u7EBF\u56FE",
-    duration: 5
-  },
-  technology: {
-    label: "\u79D1\u7814\u4E0E\u5B66\u672F\u4E92\u8BBF",
-    description: "\u5EFA\u7ACB\u5B66\u8005\u3001\u5178\u7C4D\u4E0E\u6280\u672F\u4EA4\u6D41\u673A\u5236\uFF0C\u9010\u5E74\u589E\u52A0\u79D1\u7814\u79EF\u7D2F\u3002",
-    agreementName: "\u79D1\u7814\u4E92\u8BBF\u534F\u5B9A",
-    duration: 6
-  }
-};
-var SUMMIT_STANCES = {
-  conciliatory: {
-    label: "\u4E3B\u52A8\u8BA9\u6B65",
-    description: "\u627F\u62C5\u66F4\u591A\u63A5\u5F85\u4E0E\u4EA4\u6362\u6210\u672C\uFF0C\u663E\u8457\u63D0\u9AD8\u5BF9\u65B9\u63A5\u53D7\u610F\u613F\u3002",
-    cost: { adminPt: 2, influence: 30, gold: 100 },
-    score: 14
-  },
-  pragmatic: {
-    label: "\u52A1\u5B9E\u4E92\u60E0",
-    description: "\u4EE5\u5BF9\u7B49\u4EA4\u6362\u5BFB\u6C42\u53EF\u6267\u884C\u7684\u4E2D\u95F4\u65B9\u6848\u3002",
-    cost: { adminPt: 2, influence: 25, gold: 60 },
-    score: 0
-  },
-  firm: {
-    label: "\u5F3A\u52BF\u4EA4\u6D89",
-    description: "\u6210\u672C\u8F83\u4F4E\u4F46\u66F4\u4F9D\u8D56\u5B9E\u529B\u4F18\u52BF\uFF0C\u5931\u8D25\u65F6\u5916\u4EA4\u4EE3\u4EF7\u66F4\u5927\u3002",
-    cost: { adminPt: 2, influence: 35, gold: 40 },
-    score: -8
-  }
-};
-var SUMMIT_COOLDOWN = 8;
-function pairMatches(a, b, left, right) {
-  return a === left && b === right || a === right && b === left;
-}
-function relationPair2(state, left, right) {
-  const forward = state.relations.find((relation) => relation.from === left && relation.to === right);
-  const reverse = state.relations.find((relation) => relation.from === right && relation.to === left);
-  return forward && reverse ? [forward, reverse] : null;
-}
-function average(left, right) {
-  return (left + right) / 2;
-}
-function nationPower(nation, state) {
-  const army = nation.army.reduce((sum, unit) => sum + unit.size * (0.5 + unit.morale / 200), 0);
-  const provinces = Object.values(state.provinces).filter((province) => province.ownerId === nation.id).length;
-  return army + provinces * 180 + nation.resources.gold * 0.2 + nation.government.stability * 2;
-}
-function stableHash(value) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-function otherWars(state, nationId, excludedId) {
-  return state.wars.filter(
-    (war) => (war.attackerId === nationId || war.defenderId === nationId) && war.attackerId !== excludedId && war.defenderId !== excludedId
-  ).length;
-}
-function factor(label, value, detail) {
-  return { label, value: Math.round(value), detail };
-}
-function agendaFactors(agenda, initiator, target, relations, state) {
-  const [forward, reverse] = relations;
-  const avgThreat = average(forward.threat, reverse.threat);
-  const tendency = target.tendency;
-  switch (agenda) {
-    case "trade":
-      return [
-        factor("\u5546\u4E1A\u53D6\u5411", (tendency.commerce + tendency.mercantilist) / 14, "\u5BF9\u65B9\u8D8A\u91CD\u89C6\u5546\u4E1A\u4E0E\u91CD\u5546\u653F\u7B56\uFF0C\u8D8A\u613F\u610F\u5F00\u653E\u5E02\u573A\u3002"),
-        factor("\u5B64\u7ACB\u503E\u5411", -tendency.isolationist / 10, "\u5B64\u7ACB\u4E3B\u4E49\u4F1A\u538B\u4F4E\u7ECF\u8D38\u8C08\u5224\u7A7A\u95F4\u3002"),
-        factor("\u65E2\u6709\u8D38\u6613", forward.treaty === "trade" ? 10 : 0, "\u5DF2\u6709\u8D38\u6613\u5173\u7CFB\u66F4\u5BB9\u6613\u5347\u7EA7\u4E3A\u957F\u671F\u6846\u67B6\u3002")
-      ];
-    case "security":
-      return [
-        factor("\u5171\u540C\u907F\u6218\u9700\u6C42", Math.min(12, avgThreat / 7), "\u8F83\u9AD8\u5A01\u80C1\u4F1A\u5236\u9020\u8FBE\u6210\u4E0D\u4FB5\u72AF\u627F\u8BFA\u7684\u73B0\u5B9E\u9700\u6C42\u3002"),
-        factor("\u6269\u5F20\u503E\u5411", -(tendency.expansionist + tendency.militarism) / 14, "\u6269\u5F20\u4E0E\u519B\u56FD\u503E\u5411\u4F1A\u524A\u5F31\u627F\u8BFA\u53EF\u4FE1\u5EA6\u3002"),
-        factor("\u5916\u90E8\u6218\u4E89\u538B\u529B", otherWars(state, target.id, initiator.id) * 6, "\u5BF9\u65B9\u82E5\u53E6\u6709\u6218\u4E8B\uFF0C\u66F4\u9700\u8981\u7A33\u5B9A\u8FD9\u4E00\u65B9\u5411\u3002")
-      ];
-    case "normalization":
-      return [
-        factor("\u4FEE\u590D\u7A7A\u95F4", average(forward.relation, reverse.relation) < 0 ? 12 : 4, "\u5173\u7CFB\u8D8A\u7D27\u5F20\uFF0C\u6539\u5584\u5E26\u6765\u7684\u73B0\u5B9E\u6536\u76CA\u8D8A\u5927\u3002"),
-        factor("\u4F4E\u5A01\u80C1\u73AF\u5883", -avgThreat / 12, "\u6301\u7EED\u9AD8\u5A01\u80C1\u4F1A\u59A8\u788D\u4E92\u4FE1\u6062\u590D\u3002"),
-        factor("\u56FD\u5185\u7A33\u5B9A", (target.government.stability - 50) / 8, "\u7A33\u5B9A\u653F\u5E9C\u66F4\u6709\u80FD\u529B\u5151\u73B0\u6E10\u8FDB\u5F0F\u627F\u8BFA\u3002")
-      ];
-    case "technology":
-      return [
-        factor("\u5B66\u672F\u53D6\u5411", (tendency.scholarly + tendency.technocracy) / 12, "\u5B66\u672F\u4E0E\u6280\u672F\u5B98\u50DA\u503E\u5411\u63D0\u9AD8\u4EA4\u6D41\u610F\u613F\u3002"),
-        factor("\u5B64\u7ACB\u503E\u5411", -tendency.isolationist / 9, "\u5B64\u7ACB\u4E3B\u4E49\u4F1A\u9650\u5236\u77E5\u8BC6\u4E0E\u4EBA\u5458\u6D41\u52A8\u3002"),
-        factor("\u79D1\u7814\u57FA\u7840", (target.tech.admin + target.tech.culture - 2) * 2, "\u884C\u653F\u4E0E\u6587\u5316\u57FA\u7840\u51B3\u5B9A\u4EA4\u6D41\u673A\u5236\u80FD\u5426\u6267\u884C\u3002")
-      ];
-  }
-}
-function isAccordActive(state, accord) {
-  const left = state.nations[accord.partyA];
-  const right = state.nations[accord.partyB];
-  return accord.expiresTurn >= state.turn && !!left && !left.defeated && !!right && !right.defeated;
-}
-function getActiveAccord(state, left, right, agenda) {
-  return state.diplomaticAccords.find(
-    (accord) => pairMatches(accord.partyA, accord.partyB, left, right) && isAccordActive(state, accord) && (!agenda || accord.agenda === agenda)
-  );
-}
-function hasActiveNonAggressionAccord(state, left, right) {
-  return !!getActiveAccord(state, left, right, "security");
-}
-function previewDiplomaticSummit(state, initiatorId, targetId, agenda, stance) {
-  const initiator = state.nations[initiatorId];
-  const target = state.nations[targetId];
-  const reasons = [];
-  const factors = [];
-  const costs = SUMMIT_STANCES[stance].cost;
-  if (!initiator || initiator.defeated) reasons.push("\u53D1\u8D77\u56FD\u4E0D\u5B58\u5728\u6216\u5DF2\u7ECF\u706D\u4EA1");
-  if (!target || target.defeated || targetId === initiatorId) reasons.push("\u76EE\u6807\u56FD\u5BB6\u65E0\u6548");
-  const relations = initiator && target ? relationPair2(state, initiatorId, targetId) : null;
-  if (!relations) reasons.push("\u53CC\u65B9\u5C1A\u672A\u5EFA\u7ACB\u53EF\u7528\u7684\u6B63\u5F0F\u5916\u4EA4\u6E20\u9053");
-  if (state.turn < 3) reasons.push("\u5EFA\u56FD\u521D\u671F\u5916\u4EA4\u673A\u5236\u5C1A\u672A\u6210\u719F\uFF08\u9700\u7B2C 4 \u5E74\u8D77\uFF09");
-  if (state.wars.some((war) => pairMatches(war.attackerId, war.defenderId, initiatorId, targetId))) {
-    reasons.push("\u53CC\u65B9\u6B63\u5728\u4EA4\u6218\uFF0C\u5E94\u5148\u901A\u8FC7\u505C\u6218\u6216\u548C\u5E73\u8C08\u5224\u7ED3\u675F\u6218\u4E89");
-  }
-  const lastSummit = [...state.diplomaticSummits].reverse().find((summit) => pairMatches(summit.initiatorId, summit.targetId, initiatorId, targetId));
-  const cooldownRemaining = lastSummit ? Math.max(0, SUMMIT_COOLDOWN - (state.turn - lastSummit.turn)) : 0;
-  if (cooldownRemaining > 0) reasons.push(`\u8DDD\u79BB\u4E0A\u6B21\u5143\u9996\u63A5\u89E6\u8FC7\u8FD1\uFF08\u8FD8\u9700 ${cooldownRemaining} \u5E74\uFF09`);
-  if (initiator) {
-    if (initiator.government.stability < 30) reasons.push("\u56FD\u5185\u7A33\u5B9A\u4F4E\u4E8E 30\uFF0C\u5143\u9996\u65E0\u6CD5\u79BB\u5F00\u5371\u673A\u5904\u7F6E");
-    if (initiator.government.legitimacy < 25) reasons.push("\u5408\u6CD5\u6027\u4F4E\u4E8E 25\uFF0C\u5BF9\u5916\u627F\u8BFA\u7F3A\u4E4F\u56FD\u5185\u6388\u6743");
-    if (initiator.resources.adminPt < costs.adminPt) reasons.push(`\u884C\u653F\u70B9\u4E0D\u8DB3\uFF08\u9700 ${costs.adminPt}\uFF09`);
-    if (initiator.resources.influence < costs.influence) reasons.push(`\u5F71\u54CD\u529B\u4E0D\u8DB3\uFF08\u9700 ${costs.influence}\uFF09`);
-    if (initiator.resources.gold < costs.gold) reasons.push(`\u56FD\u5E93\u4E0D\u8DB3\uFF08\u9700 ${costs.gold}\uFF09`);
-  }
-  if (target && target.government.stability < 25) reasons.push("\u5BF9\u65B9\u56FD\u5185\u5C40\u52BF\u8FC7\u4E8E\u52A8\u8361\uFF0C\u65E0\u6CD5\u5151\u73B0\u957F\u671F\u627F\u8BFA");
-  if (relations && initiator && target) {
-    const [forward, reverse] = relations;
-    const avgRelation = average(forward.relation, reverse.relation);
-    const avgTrust = average(forward.trust, reverse.trust);
-    const avgThreat = average(forward.threat, reverse.threat);
-    const treaty = forward.treaty;
-    if (treaty === "truce" && agenda !== "normalization") reasons.push("\u505C\u6218\u671F\u5185\u53EA\u80FD\u5148\u8BA8\u8BBA\u5173\u7CFB\u6B63\u5E38\u5316");
-    if (getActiveAccord(state, initiatorId, targetId, agenda)) reasons.push("\u8BE5\u8BAE\u9898\u5DF2\u6709\u751F\u6548\u4E2D\u7684\u53CC\u8FB9\u534F\u8BAE");
-    if (agenda === "trade" && (avgRelation < 5 || avgTrust < 25)) {
-      reasons.push("\u7ECF\u8D38\u5F00\u653E\u81F3\u5C11\u9700\u8981\u5173\u7CFB 5\u3001\u4FE1\u4EFB 25");
-    }
-    if (agenda === "security" && (avgRelation < -20 || avgTrust < 15)) {
-      reasons.push("\u5B89\u5168\u4F1A\u8C08\u81F3\u5C11\u9700\u8981\u5173\u7CFB -20\u3001\u4FE1\u4EFB 15");
-    }
-    if (agenda === "normalization" && avgRelation >= 55) reasons.push("\u53CC\u65B9\u5173\u7CFB\u5DF2\u8F83\u7A33\u5B9A\uFF0C\u65E0\u9700\u542F\u52A8\u6B63\u5E38\u5316\u8DEF\u7EBF\u56FE");
-    if (agenda === "normalization" && avgRelation < -55) reasons.push("\u654C\u610F\u8FC7\u6DF1\uFF0C\u5E94\u5148\u901A\u8FC7\u4F7F\u8282\u6539\u5584\u6700\u4F4E\u6C9F\u901A\u6761\u4EF6");
-    if (agenda === "technology" && (avgRelation < 20 || avgTrust < 35)) {
-      reasons.push("\u79D1\u7814\u4E92\u8BBF\u81F3\u5C11\u9700\u8981\u5173\u7CFB 20\u3001\u4FE1\u4EFB 35");
-    }
-    if (agenda === "technology" && (initiator.tech.admin + initiator.tech.culture < 2 || target.tech.admin + target.tech.culture < 2)) reasons.push("\u53CC\u65B9\u81F3\u5C11\u9700\u8981\u884C\u653F\u4E0E\u6587\u5316\u79D1\u6280\u5408\u8BA1\u8FBE\u5230 2");
-    factors.push(
-      factor("\u53CC\u8FB9\u5173\u7CFB", avgRelation * 0.25, `\u5F53\u524D\u5E73\u5747\u5173\u7CFB ${Math.round(avgRelation)}\u3002`),
-      factor("\u76F8\u4E92\u4FE1\u4EFB", (avgTrust - 40) * 0.3, `\u5F53\u524D\u5E73\u5747\u4FE1\u4EFB ${Math.round(avgTrust)}\u3002`),
-      factor("\u5A01\u80C1\u8BA4\u77E5", -avgThreat * 0.12, `\u5F53\u524D\u5E73\u5747\u5A01\u80C1 ${Math.round(avgThreat)}\u3002`)
-    );
-    if (treaty === "trade") factors.push(factor("\u8D38\u6613\u57FA\u7840", 8, "\u65E2\u6709\u8D38\u6613\u964D\u4F4E\u4E86\u6267\u884C\u6210\u672C\u3002"));
-    if (treaty === "alliance") factors.push(factor("\u540C\u76DF\u57FA\u7840", 15, "\u540C\u76DF\u5173\u7CFB\u663E\u8457\u63D0\u9AD8\u4E86\u627F\u8BFA\u53EF\u4FE1\u5EA6\u3002"));
-    if (treaty === "truce") factors.push(factor("\u505C\u6218\u9634\u5F71", -8, "\u8FD1\u671F\u51B2\u7A81\u4ECD\u538B\u4F4E\u653F\u6CBB\u4E92\u4FE1\u3002"));
-    const initiatorCapital = state.provinces[initiator.capital];
-    const targetCapital = state.provinces[target.capital];
-    if (initiator.government.type === target.government.type) factors.push(factor("\u653F\u4F53\u76F8\u8FD1", 4, "\u76F8\u8FD1\u5236\u5EA6\u4FBF\u4E8E\u7406\u89E3\u5BF9\u65B9\u627F\u8BFA\u3002"));
-    if (initiatorCapital && targetCapital && initiatorCapital.culture === targetCapital.culture) {
-      factors.push(factor("\u6587\u5316\u7EBD\u5E26", 4, "\u5171\u540C\u6587\u5316\u964D\u4F4E\u6C9F\u901A\u6210\u672C\u3002"));
-    }
-    if (initiatorCapital && targetCapital && initiatorCapital.religion === targetCapital.religion) {
-      factors.push(factor("\u5B97\u6559\u7EBD\u5E26", 3, "\u5171\u540C\u4FE1\u4EF0\u63D0\u9AD8\u793E\u4F1A\u63A5\u53D7\u5EA6\u3002"));
-    }
-    const powerRatio = nationPower(initiator, state) / Math.max(1, nationPower(target, state));
-    if (stance === "firm") {
-      factors.push(factor(
-        "\u5B9E\u529B\u652F\u6491",
-        powerRatio >= 1.25 ? 10 : powerRatio >= 0.9 ? -2 : -14,
-        `\u53D1\u8D77\u56FD\u7EFC\u5408\u5B9E\u529B\u7EA6\u4E3A\u5BF9\u65B9\u7684 ${powerRatio.toFixed(2)} \u500D\u3002`
-      ));
-    }
-    factors.push(factor("\u4EA4\u6D89\u59FF\u6001", SUMMIT_STANCES[stance].score, SUMMIT_STANCES[stance].description));
-    factors.push(...agendaFactors(agenda, initiator, target, relations, state));
-  }
-  const willingness = clamp(Math.round(38 + factors.reduce((sum, entry) => sum + entry.value, 0)), 0, 100);
-  const likelihood = willingness >= 75 ? "likely" : willingness >= 58 ? "plausible" : willingness >= 40 ? "uncertain" : "very_low";
-  return {
-    eligible: reasons.length === 0,
-    reasons,
-    willingness,
-    likelihood,
-    costs,
-    factors,
-    cooldownRemaining
-  };
-}
-function outcomeFromScore(score) {
-  if (score < 25) return "rejected";
-  if (score < 43) return "breakdown";
-  if (score < 63) return "stalemate";
-  if (score < 82) return "agreement";
-  return "breakthrough";
-}
-function commitmentsFor(agenda, strength, duration) {
-  const yearly = strength === 2 ? "\u5F3A\u5316" : "\u57FA\u7840";
-  switch (agenda) {
-    case "trade":
-      return [`${duration} \u5E74\u5E02\u573A\u51C6\u5165\u6846\u67B6`, `${yearly}\u8D38\u6613\u6536\u76CA\u4E0E\u4F9D\u5B58\u589E\u957F`];
-    case "security":
-      return [`${duration} \u5E74\u53CC\u8FB9\u4E0D\u4FB5\u72AF\u627F\u8BFA`, `${yearly}\u8FB9\u5883\u964D\u6E29\u4E0E\u5A01\u80C1\u524A\u51CF`];
-    case "normalization":
-      return [`${duration} \u5E74\u5173\u7CFB\u6B63\u5E38\u5316\u8DEF\u7EBF\u56FE`, `${yearly}\u4E92\u4FE1\u6062\u590D\u673A\u5236`];
-    case "technology":
-      return [`${duration} \u5E74\u79D1\u7814\u4E0E\u5B66\u8005\u4E92\u8BBF`, `${yearly}\u5E74\u5EA6\u79D1\u7814\u79EF\u7D2F`];
-  }
-}
-function summaryFor(initiator, target, agenda, outcome) {
-  const subject = SUMMIT_AGENDAS[agenda].label;
-  if (outcome === "rejected") return `${target.name} \u62D2\u7EDD\u5C31\u201C${subject}\u201D\u4E3E\u884C\u6B63\u5F0F\u4F1A\u8C08\u3002`;
-  if (outcome === "breakdown") return `${initiator.name} \u4E0E ${target.name} \u7684\u201C${subject}\u201D\u4F1A\u8C08\u56E0\u5206\u6B67\u516C\u5F00\u7834\u88C2\u3002`;
-  if (outcome === "stalemate") return `\u53CC\u65B9\u5C31\u201C${subject}\u201D\u4EA4\u6362\u7ACB\u573A\uFF0C\u4F46\u672A\u5F62\u6210\u53EF\u6267\u884C\u627F\u8BFA\u3002`;
-  if (outcome === "agreement") return `\u53CC\u65B9\u5C31\u201C${subject}\u201D\u8FBE\u6210\u52A1\u5B9E\u534F\u8BAE\uFF0C\u540E\u7EED\u6548\u679C\u5C06\u9010\u5E74\u5151\u73B0\u3002`;
-  return `\u53CC\u65B9\u5728\u201C${subject}\u201D\u4E0A\u53D6\u5F97\u7A81\u7834\uFF0C\u7B7E\u7F72\u4E86\u66F4\u5F3A\u3001\u66F4\u957F\u671F\u7684\u53CC\u8FB9\u534F\u8BAE\u3002`;
-}
-function calculateDiplomaticSummitResolution(state, initiatorId, targetId, agenda, stance) {
-  const preview = previewDiplomaticSummit(state, initiatorId, targetId, agenda, stance);
-  if (!preview.eligible) throw new Error(preview.reasons[0] ?? "\u4F1A\u8C08\u6761\u4EF6\u4E0D\u8DB3");
-  const initiator = state.nations[initiatorId];
-  const target = state.nations[targetId];
-  const rng = mulberry32(
-    state.seed ^ Math.imul(state.turn + 1, 2654435761) ^ stableHash(`${initiatorId}|${targetId}|${agenda}|${stance}`)
-  );
-  const score = clamp(preview.willingness + Math.floor(rng() * 17) - 8, 0, 100);
-  const outcome = outcomeFromScore(score);
-  const accepted = outcome === "agreement" || outcome === "breakthrough";
-  const strength = outcome === "breakthrough" ? 2 : 1;
-  const duration = SUMMIT_AGENDAS[agenda].duration + (strength === 2 ? 2 : 0);
-  const commitments = accepted ? commitmentsFor(agenda, strength, duration) : [];
-  let relationDelta = 0;
-  let trustDelta = 0;
-  let threatDelta = 0;
-  let tradeDepDelta = 0;
-  if (outcome === "rejected") {
-    relationDelta = stance === "firm" ? -4 : -1;
-    trustDelta = stance === "firm" ? -4 : -2;
-  } else if (outcome === "breakdown") {
-    relationDelta = stance === "firm" ? -10 : -6;
-    trustDelta = -8;
-    threatDelta = 5;
-  } else if (outcome === "stalemate") {
-    relationDelta = 1;
-  } else if (outcome === "agreement") {
-    relationDelta = 6;
-    trustDelta = 8;
-    threatDelta = -4;
-    tradeDepDelta = agenda === "trade" ? 20 : 0;
-  } else {
-    relationDelta = 12;
-    trustDelta = 14;
-    threatDelta = -8;
-    tradeDepDelta = agenda === "trade" ? 35 : 0;
-  }
-  const actualCosts = outcome === "rejected" ? { adminPt: 1, influence: 10, gold: 0 } : preview.costs;
-  return {
-    record: {
-      turn: state.turn,
-      initiatorId,
-      targetId,
-      agenda,
-      stance,
-      outcome,
-      score,
-      summary: summaryFor(initiator, target, agenda, outcome),
-      commitments
-    },
-    costs: actualCosts,
-    relationDelta,
-    trustDelta,
-    threatDelta,
-    tradeDepDelta,
-    accord: accepted ? {
-      partyA: initiatorId,
-      partyB: targetId,
-      agenda,
-      startedTurn: state.turn,
-      expiresTurn: state.turn + duration,
-      strength
-    } : void 0
-  };
-}
-function applyDiplomaticSummitResolution(state, resolution) {
-  const initiator = state.nations[resolution.record.initiatorId];
-  if (!initiator) throw new Error("\u4F1A\u8C08\u53D1\u8D77\u56FD\u4E0D\u5B58\u5728");
-  initiator.resources.adminPt -= resolution.costs.adminPt;
-  initiator.resources.influence -= resolution.costs.influence;
-  initiator.resources.gold -= resolution.costs.gold;
-  const pair = relationPair2(state, resolution.record.initiatorId, resolution.record.targetId);
-  if (pair) {
-    for (const relation of pair) {
-      relation.relation = clamp(relation.relation + resolution.relationDelta, -100, 100);
-      relation.trust = clamp(relation.trust + resolution.trustDelta, 0, 100);
-      relation.threat = clamp(relation.threat + resolution.threatDelta, 0, 100);
-      relation.tradeDep = clamp(relation.tradeDep + resolution.tradeDepDelta, 0, 100);
-      if (resolution.accord?.agenda === "trade" && relation.treaty === "none") relation.treaty = "trade";
-    }
-  }
-  const record = {
-    id: allocateEntityId(state, "summit"),
-    ...resolution.record
-  };
-  state.diplomaticSummits.push(record);
-  if (resolution.accord) {
-    state.diplomaticAccords.push({
-      id: allocateEntityId(state, "accord"),
-      ...resolution.accord
-    });
-    addChronicle(state, {
-      id: `summit_${record.id}`,
-      turn: state.turn,
-      kind: "milestone_diplomacy",
-      title: SUMMIT_AGENDAS[record.agenda].agreementName,
-      desc: record.summary,
-      actorId: record.initiatorId
-    });
-  }
-  state._relMap = void 0;
-  return record;
-}
-function addPairValue(state, accord, field, amount) {
-  const pair = relationPair2(state, accord.partyA, accord.partyB);
-  if (!pair) return;
-  for (const relation of pair) {
-    const min = field === "relation" ? -100 : 0;
-    relation[field] = clamp(relation[field] + amount, min, 100);
-  }
-}
-function settleDiplomaticAccords(state) {
-  const active = [];
-  for (const accord of state.diplomaticAccords) {
-    const left = state.nations[accord.partyA];
-    const right = state.nations[accord.partyB];
-    if (!left || !right || left.defeated || right.defeated) continue;
-    if (state.turn > accord.expiresTurn) {
-      addChronicle(state, {
-        id: `accord_end_${accord.id}`,
-        turn: state.turn,
-        kind: "milestone_diplomacy",
-        title: `${SUMMIT_AGENDAS[accord.agenda].agreementName}\u671F\u6EE1`,
-        desc: `${left.name} \u4E0E ${right.name} \u7684\u534F\u8BAE\u6309\u671F\u7ED3\u675F\uFF0C\u540E\u7EED\u5173\u7CFB\u5C06\u91CD\u65B0\u53D6\u51B3\u4E8E\u73B0\u5B9E\u5229\u76CA\u3002`,
-        actorId: accord.partyA
-      });
-      continue;
-    }
-    const atWar2 = state.wars.some(
-      (war) => pairMatches(war.attackerId, war.defenderId, accord.partyA, accord.partyB)
-    );
-    if (atWar2) {
-      addPairValue(state, accord, "relation", -20);
-      addPairValue(state, accord, "trust", -25);
-      addChronicle(state, {
-        id: `accord_breach_${accord.id}`,
-        turn: state.turn,
-        kind: "milestone_diplomacy",
-        title: `${SUMMIT_AGENDAS[accord.agenda].agreementName}\u7834\u88C2`,
-        desc: `${left.name} \u4E0E ${right.name} \u7206\u53D1\u6218\u4E89\uFF0C\u65E2\u6709\u627F\u8BFA\u5931\u6548\u5E76\u9020\u6210\u4E25\u91CD\u4FE1\u4EFB\u635F\u5931\u3002`,
-        actorId: accord.partyA
-      });
-      continue;
-    }
-    if (state.turn <= accord.startedTurn) {
-      active.push(accord);
-      continue;
-    }
-    const strength = accord.strength;
-    if (accord.agenda === "trade") {
-      left.resources.gold += 8 * strength;
-      right.resources.gold += 8 * strength;
-      addPairValue(state, accord, "tradeDep", 3 * strength);
-      addPairValue(state, accord, "relation", strength);
-      addPairValue(state, accord, "trust", strength);
-    } else if (accord.agenda === "security") {
-      addPairValue(state, accord, "threat", -4 * strength);
-      addPairValue(state, accord, "relation", strength);
-      addPairValue(state, accord, "trust", strength);
-    } else if (accord.agenda === "normalization") {
-      addPairValue(state, accord, "relation", 2 * strength);
-      addPairValue(state, accord, "trust", strength);
-      addPairValue(state, accord, "threat", -2 * strength);
-    } else {
-      left.resources.sciPt += 4 * strength;
-      right.resources.sciPt += 4 * strength;
-      addPairValue(state, accord, "relation", strength);
-      addPairValue(state, accord, "trust", strength);
-    }
-    active.push(accord);
-  }
-  state.diplomaticAccords = active;
-  state._relMap = void 0;
-}
-
-// src/engine/military.ts
-function warDeclarationBlocker(state, from, to) {
-  const attacker = state.nations[from], defender = state.nations[to];
-  if (from === to || !attacker || !defender || attacker.defeated || defender.defeated) return "\u5BA3\u6218\u76EE\u6807\u65E0\u6548";
-  const pair = relationPair(state, from, to);
-  if (!pair) return "\u7F3A\u5C11\u5916\u4EA4\u5173\u7CFB\u6570\u636E";
-  if (pair.some((r) => r.treaty === "alliance")) return "\u4E0D\u80FD\u5411\u76DF\u53CB\u5BA3\u6218";
-  if (pair.some((r) => r.treaty === "truce" && r.truceTurns > 0)) return "\u505C\u6218\u671F\u5185\u4E0D\u80FD\u5BA3\u6218";
-  if (hasActiveNonAggressionAccord(state, from, to)) return "\u53CC\u65B9\u4ECD\u53D7\u4E0D\u4FB5\u72AF\u534F\u8BAE\u7EA6\u675F";
-  if (state.wars.some((w) => w.attackerId === from && w.defenderId === to || w.attackerId === to && w.defenderId === from)) return "\u53CC\u65B9\u5DF2\u7ECF\u5904\u4E8E\u6218\u4E89\u4E2D";
-  return null;
-}
-function declareWar(state, attackerId, defenderId, targetProvinceId) {
-  if (state.provinces[targetProvinceId]?.ownerId !== defenderId || warDeclarationBlocker(state, attackerId, defenderId)) return null;
-  const war = {
-    id: allocateEntityId(state, "war"),
-    attackerId,
-    defenderId,
-    targetProvinceId,
-    progress: 0,
-    turns: 0,
-    battleReports: []
-  };
-  state.wars.push(war);
-  for (const r of relationPair(state, attackerId, defenderId)) {
-    r.treaty = "war";
-    r.relation = -100;
-    r.truceTurns = 0;
-  }
-  state.nations[attackerId].atWar = true;
-  state.nations[defenderId].atWar = true;
-  return war;
-}
-function moveArmy(state, nation, armyId, toProvinceId, fromProvince, toProvince) {
-  const army = nation.army.find((a) => a.id === armyId);
-  if (!army) return { ok: false, reason: "\u519B\u961F\u4E0D\u5B58\u5728" };
-  if (army.size <= 0) return { ok: false, reason: "\u519B\u961F\u65E0\u5175" };
-  if (toProvince.ownerId !== nation.id) return { ok: false, reason: "\u76EE\u6807\u7701\u4EFD\u975E\u5DF1\u65B9" };
-  if (army.location === toProvinceId) return { ok: false, reason: "\u5DF2\u5728\u76EE\u6807\u7701\u4EFD" };
-  const isAdjacent = fromProvince.adjacent.includes(toProvinceId);
-  const isCapitalHub = toProvinceId === nation.capital || army.location === nation.capital;
-  if (!isAdjacent && !isCapitalHub) return { ok: false, reason: "\u4E0D\u76F8\u90BB\u4E14\u975E\u9996\u90FD\u67A2\u7EBD" };
-  const baseCost = isCapitalHub ? 3 : 5;
-  const goldCost = Math.round(baseCost + army.size * (isCapitalHub ? 0.15 : 0.3));
-  if (nation.resources.gold < goldCost) return { ok: false, reason: `\u91D1\u4E0D\u8DB3\uFF08\u9700 ${goldCost}\uFF09` };
-  nation.resources.gold -= goldCost;
-  relocateArmy(state, nation, army, toProvinceId);
-  return { ok: true };
-}
-function relocateArmy(state, nation, army, destination) {
-  if (army.location === destination) return;
-  const dest = nation.army.find((a) => a.location === destination);
-  if (!dest) {
-    const moved = { ...army, id: allocateEntityId(state, "army"), location: destination };
-    nation.army = [...nation.army.filter((a) => a.id !== army.id), moved];
-    return;
-  }
-  const total = dest.size + army.size;
-  for (const field of ["morale", "training", "equipment", "supply"]) {
-    dest[field] = Math.round((dest[field] * dest.size + army[field] * army.size) / Math.max(1, total));
-  }
-  dest.size = total;
-  nation.army = nation.army.filter((a) => a.id !== army.id);
-}
-function makePeace(state, war) {
-  const current2 = state.wars.find((w) => w.id === war.id);
-  if (!current2) return;
-  const result = emptyWarResult();
-  const outcome = current2.progress >= 60 ? "attacker" : current2.progress <= 40 ? "defender" : "draw";
-  finishWar(state, result, current2, outcome, current2.progress);
-  finalizeWars(state, result);
-  applySettleWarsResult(state, result);
-}
-function emptyWarResult() {
-  return { warUpdates: {}, peaceWarIds: [], armyFinals: {}, provFinals: {}, nationDeltas: {}, relationFinals: {}, newChronicle: [], atWarClear: [] };
-}
-function projectedOwner(result, province) {
-  return result.provFinals[province.id]?.ownerId ?? province.ownerId;
-}
-function nationDelta(result, id) {
-  return result.nationDeltas[id] ??= { goldDelta: 0, foodDelta: 0 };
-}
-function chargeWarCost(res, nation, size) {
-  const cost = warCostPerTurn(size);
-  const delta = nationDelta(res, nation.id);
-  delta.goldDelta -= cost.gold;
-  delta.foodDelta -= cost.food;
-  delta.warExhaustionFinal = clamp((delta.warExhaustionFinal ?? nation.warExhaustion) + cost.exhaustionDelta * (nationalCharacterMods(nation.activeCharacterBonuses).warExhaustionMod ?? 1), 0, 100);
-  return { cost, delta };
-}
-function frontArmy(result, nation, onFront) {
-  const changes = result.nationDeltas[nation.id];
-  for (const army of nation.army) {
-    const location = changes?.armyLocationOverrides?.[army.id] ?? army.location;
-    if (!onFront(location) || changes?.armyRemovals?.includes(army.id)) continue;
-    const final = result.armyFinals[`${nation.id}:${army.id}`];
-    if ((final?.size ?? army.size) > 0) return { ...army, ...final, location };
-  }
-}
-function cedeProvince(state, res, target, attacker, defender, war) {
-  const changes = nationDelta(res, defender.id);
-  res.provFinals[target.id] = { ownerId: attacker.id, loyalty: 30, assimilation: 20, unrest: 40, garrison: 0, isCapital: false };
-  const remaining = Object.values(state.provinces).filter((p) => projectedOwner(res, p) === defender.id);
-  const capital = changes.capital ?? defender.capital;
-  const land = remaining.filter((p) => p.terrain !== "ocean");
-  const fallback = land.find((p) => target.adjacent.includes(p.id)) ?? land.find((p) => p.id === capital) ?? land[0];
-  res.newChronicle.push({
-    id: `peace_win_${war.id}_${state.turn}`,
-    turn: state.turn,
-    kind: "milestone_war",
-    title: `${attacker.name} \u653B\u5360 ${target.name}`,
-    desc: `${defender.name} \u5272\u8BA9 ${target.name}\u3002`,
-    actorId: attacker.id
-  });
-  if (!fallback) {
-    changes.defeated = true;
-    for (const water of remaining) {
-      res.provFinals[water.id] = { ...res.provFinals[water.id], ownerId: attacker.id, isCapital: false, garrison: 0 };
-    }
-    if (attacker.isPlayer || state.sharedChronicles) res.newChronicle.push({
-      turn: state.turn,
-      kind: "victory",
-      title: `\u706D ${defender.name}`,
-      desc: `${defender.name} \u56FD\u795A\u7EC8\u7EDD\uFF0C\u6211\u519B\u653B\u4E0B\u5176\u6700\u540E\u4E00\u7701${target.name}\u3002`,
-      actorId: attacker.id
-    });
-  } else if (capital === target.id) {
-    changes.capital = fallback.id;
-    (res.provFinals[fallback.id] ??= {}).isCapital = true;
-  }
-  for (const army of defender.army) {
-    const location = changes.armyLocationOverrides?.[army.id] ?? army.location;
-    if (fallback && location !== target.id) continue;
-    if (fallback) (changes.armyLocationOverrides ??= {})[army.id] = fallback.id;
-    else {
-      (changes.armyRemovals ??= []).push(army.id);
-      res.newChronicle.push({
-        id: `orphan_disband_${army.id}_${state.turn}`,
-        turn: state.turn,
-        kind: "milestone_war",
-        title: "\u6B8B\u519B\u6E83\u6563",
-        desc: `${defender.name} \u5728 ${target.name} \u7684\u9A7B\u519B\u56E0\u65E0\u672C\u571F\u53EF\u64A4\uFF0C\u6E83\u6563\u6D88\u5931\u3002`,
-        actorId: defender.id
-      });
-    }
-  }
-}
-function objectiveIsValid(state, res, war) {
-  const target = state.provinces[war.targetProvinceId];
-  return !!target && projectedOwner(res, target) === war.defenderId && [war.attackerId, war.defenderId].every((id) => state.nations[id] && !state.nations[id].defeated && !res.nationDeltas[id]?.defeated);
-}
-function finishWar(state, res, war, outcome, progress) {
-  res.peaceWarIds.push(war.id);
-  if (outcome !== "draw" && objectiveIsValid(state, res, war)) {
-    const attacker = state.nations[war.attackerId], defender = state.nations[war.defenderId];
-    const a = nationDelta(res, attacker.id), d = nationDelta(res, defender.id);
-    if (outcome === "attacker") {
-      cedeProvince(state, res, state.provinces[war.targetProvinceId], attacker, defender, war);
-      const tribute = Math.min(Math.max(0, defender.resources.gold + d.goldDelta), 100 + progress);
-      d.goldDelta -= tribute;
-      a.goldDelta += tribute;
-    } else {
-      const indemnity = Math.min(Math.max(0, attacker.resources.gold + a.goldDelta), 80);
-      a.goldDelta -= indemnity;
-      d.goldDelta += indemnity;
-      a.warExhaustionFinal = clamp((a.warExhaustionFinal ?? attacker.warExhaustion) + 10, 0, 100);
-      res.newChronicle.push({
-        id: `peace_lose_${war.id}_${state.turn}`,
-        turn: state.turn,
-        kind: "milestone_war",
-        title: `${attacker.name} \u6218\u8D25`,
-        desc: `${attacker.name} \u8FDB\u653B ${defender.name} \u5931\u8D25\uFF0C\u8D54\u6B3E ${indemnity} \u91D1\u3002`,
-        actorId: attacker.id
-      });
-    }
-  }
-  for (const relation of relationPair(state, war.attackerId, war.defenderId) ?? []) {
-    res.relationFinals[`${relation.from}->${relation.to}`] = { treaty: "truce", truceTurns: 10, relation: -45, trust: Math.min(clamp(relation.trust - 20, 0, 100), 25) };
-  }
-}
-function finalizeWars(state, res) {
-  const ended = new Set(res.peaceWarIds);
-  const stillFighting = /* @__PURE__ */ new Set();
-  for (const war of state.wars) {
-    if (ended.has(war.id)) continue;
-    if (!objectiveIsValid(state, res, war)) finishWar(state, res, war, "draw", war.progress);
-    else {
-      stillFighting.add(war.attackerId);
-      stillFighting.add(war.defenderId);
-    }
-  }
-  res.atWarClear = Object.keys(state.nations).filter((id) => !stillFighting.has(id));
-}
-function fieldArmyPower(nation, army, terrainMod) {
-  const mods = nationalCharacterMods(nation.activeCharacterBonuses);
-  const morale = clamp(army.morale * (mods.moraleMod ?? 1), 0, 100);
-  const power = computeCombat({ army: { ...army, morale }, milLv: nation.tech.mil, general: nation.ruler.ability, terrainMod });
-  return power * (mods.combatMod ?? 1) * (nation.policyMods?.combatMod ?? 1);
-}
-function settleWarsPure(state) {
-  const res = emptyWarResult();
-  for (const war of state.wars) {
-    const newTurns = war.turns + 1;
-    const attacker = state.nations[war.attackerId];
-    const defender = state.nations[war.defenderId];
-    if (!objectiveIsValid(state, res, war)) {
-      finishWar(state, res, war, "draw", war.progress);
-      continue;
-    }
-    const prov = state.provinces[war.targetProvinceId];
-    const attackerArmy = frontArmy(res, attacker, (id) => id === prov.id || prov.adjacent.includes(id) && !!state.provinces[id] && projectedOwner(res, state.provinces[id]) === attacker.id);
-    const defenderArmy = frontArmy(res, defender, (id) => id === prov.id);
-    if (!attackerArmy) {
-      finishWar(state, res, war, "defender", war.progress);
-      continue;
-    }
-    const garrison = res.provFinals[prov.id]?.garrison ?? prov.garrison;
-    const terrain = prov?.terrain ?? "plain";
-    const terrainMod = TERRAIN_COMBAT_MOD[terrain];
-    const attPower = fieldArmyPower(attacker, attackerArmy, terrainMod);
-    const defPower = defenderArmy ? fieldArmyPower(defender, defenderArmy, terrainMod * 1.1) : garrison * 0.5;
-    const result = resolveBattle(attPower, defPower, attackerArmy.size, defenderArmy?.size ?? garrison);
-    const newProgress = clamp(war.progress + result.progressDelta, 0, 100);
-    const reports = war.battleReports?.slice(-19) ?? [];
-    const outcome = result.progressDelta > 5 ? "advance" : result.progressDelta < -5 ? "repelled" : "stalemate";
-    const provName = prov?.name ?? war.targetProvinceId;
-    const narrative = outcome === "advance" ? `\u7B2C${newTurns}\u5E74\uFF0C\u6211\u519B\u4E8E${provName}${terrainLabel(terrain)}\u63A8\u8FDB\uFF0C\u65A9\u654C${Math.round(result.defenderLoss)}\uFF0C\u58EB\u6C14\u5927\u632F\u3002` : outcome === "repelled" ? `\u7B2C${newTurns}\u5E74\uFF0C${provName}\u653B\u52BF\u53D7\u632B\uFF0C\u6298\u635F${Math.round(result.attackerLoss)}\u4EBA\uFF0C\u654C\u9635\u7A33\u56FA\u3002` : `\u7B2C${newTurns}\u5E74\uFF0C${provName}\u6218\u4E8B\u80F6\u7740\uFF0C\u53CC\u65B9\u5404\u6298${Math.round(result.attackerLoss)}\u3001${Math.round(result.defenderLoss)}\u4EBA\u3002`;
-    reports.push({
-      turn: state.turn,
-      attSize: attackerArmy.size,
-      defSize: defenderArmy?.size ?? garrison,
-      attLoss: Math.round(result.attackerLoss),
-      defLoss: Math.round(result.defenderLoss),
-      progressDelta: Math.round(result.progressDelta),
-      outcome,
-      narrative
-    });
-    res.warUpdates[war.id] = { turns: newTurns, progress: newProgress, battleReports: reports };
-    let attSizeAfterBattle = Math.max(0, Math.round(attackerArmy.size - result.attackerLoss));
-    const attMoraleAfter = clamp(attackerArmy.morale + result.attackerMoraleDelta, 0, 100);
-    if (defenderArmy) {
-      res.armyFinals[`${defender.id}:${defenderArmy.id}`] = {
-        size: Math.max(0, Math.round(defenderArmy.size - result.defenderLoss)),
-        morale: clamp(defenderArmy.morale + result.defenderMoraleDelta, 0, 100)
-      };
-    } else if (prov) {
-      res.provFinals[prov.id] = { ...res.provFinals[prov.id], garrison: Math.max(0, garrison - Math.round(result.defenderLoss)) };
-    }
-    const { cost, delta } = chargeWarCost(res, attacker, attSizeAfterBattle);
-    delta.stabilityFinal = clamp((delta.stabilityFinal ?? attacker.government.stability) + cost.stabilityDelta, 0, 100);
-    attSizeAfterBattle = Math.max(0, Math.round(attSizeAfterBattle - cost.attrition));
-    res.armyFinals[`${attacker.id}:${attackerArmy.id}`] = { size: attSizeAfterBattle, morale: attMoraleAfter };
-    const defenderSizeAfterBattle = defenderArmy ? res.armyFinals[`${defender.id}:${defenderArmy.id}`]?.size ?? defenderArmy.size : res.provFinals[prov?.id ?? ""]?.garrison ?? prov?.garrison ?? 0;
-    chargeWarCost(res, defender, defenderSizeAfterBattle);
-    const defendersGone = !frontArmy(res, defender, (id) => id === prov.id) && (res.provFinals[prov.id]?.garrison ?? garrison) <= 0;
-    if (attSizeAfterBattle > 0 && (newProgress >= 100 || defendersGone)) finishWar(state, res, war, "attacker", newProgress);
-    else if (attSizeAfterBattle === 0 || newProgress === 0 && result.progressDelta < 0) finishWar(state, res, war, "defender", newProgress);
-  }
-  finalizeWars(state, res);
-  return res;
-}
-function applySettleWarsResult(state, result) {
-  for (const war of state.wars) {
-    const update = result.warUpdates[war.id];
-    if (update) {
-      war.turns = update.turns;
-      war.progress = update.progress;
-      war.battleReports = update.battleReports;
-    }
-  }
-  const peaceIds = new Set(result.peaceWarIds);
-  state.wars = state.wars.filter((war) => !peaceIds.has(war.id));
-  for (const [key, final] of Object.entries(result.armyFinals)) {
-    const separator = key.indexOf(":");
-    if (separator < 0) continue;
-    const nation = state.nations[key.slice(0, separator)];
-    const army = nation?.army.find((entry) => entry.id === key.slice(separator + 1));
-    if (army) {
-      if (final.size > 0) Object.assign(army, final);
-      else nation.army = nation.army.filter((a) => a.id !== army.id);
-    }
-  }
-  for (const [provinceId, final] of Object.entries(result.provFinals)) {
-    const province = state.provinces[provinceId];
-    if (province) Object.assign(province, final);
-  }
-  for (const [nationId, delta] of Object.entries(result.nationDeltas)) {
-    const nation = state.nations[nationId];
-    if (!nation) continue;
-    nation.resources.gold += delta.goldDelta;
-    nation.resources.food += delta.foodDelta;
-    if (delta.warExhaustionFinal !== void 0) nation.warExhaustion = delta.warExhaustionFinal;
-    if (delta.stabilityFinal !== void 0) nation.government.stability = delta.stabilityFinal;
-    if (delta.capital !== void 0) nation.capital = delta.capital;
-    if (delta.defeated !== void 0) nation.defeated = delta.defeated;
-    if (delta.armyLocationOverrides) {
-      for (const [armyId, location] of Object.entries(delta.armyLocationOverrides)) {
-        const army = nation.army.find((entry) => entry.id === armyId);
-        if (army) army.location = location;
-      }
-    }
-    if (delta.armyRemovals?.length) {
-      const removals = new Set(delta.armyRemovals);
-      nation.army = nation.army.filter((army) => !removals.has(army.id));
-    }
-  }
-  for (const [key, final] of Object.entries(result.relationFinals)) {
-    const separator = key.indexOf("->");
-    if (separator < 0) continue;
-    const relation = findRelation(state.relations, key.slice(0, separator), key.slice(separator + 2));
-    if (relation) Object.assign(relation, final);
-  }
-  for (const entry of result.newChronicle) addChronicle(state, entry);
-  for (const nationId of result.atWarClear) {
-    const nation = state.nations[nationId];
-    if (nation) nation.atWar = false;
-  }
-}
-function recruitedHeadcount(nation, count) {
-  const mods = nationalCharacterMods(nation.activeCharacterBonuses);
-  const government = GOVERNMENTS[nation.government.type]?.mobilizationMultiplier ?? 1;
-  const multiplier = government * (mods.conscriptionMod ?? 1) * (mods.mobilizationMod ?? 1) * (nation.policyMods?.mobilizationMod ?? 1);
-  return Math.max(1, Math.round(count * multiplier));
-}
-function recruit(state, nation, province, count) {
-  if (!Number.isSafeInteger(count) || count <= 0) return { ok: false, reason: "\u5F81\u5175\u6570\u91CF\u5FC5\u987B\u662F\u6B63\u6574\u6570" };
-  const goldCost = count * 1.5;
-  const supplyCost = count * 0.2;
-  if (nation.resources.gold < goldCost) return { ok: false, reason: "\u91D1\u4E0D\u8DB3" };
-  if (nation.resources.supply < supplyCost) return { ok: false, reason: "\u8865\u7ED9\u4E0D\u8DB3" };
-  if (province.ownerId !== nation.id) return { ok: false, reason: "\u975E\u5DF1\u7701" };
-  const actualCount = recruitedHeadcount(nation, count);
-  if (province.population < actualCount) return { ok: false, reason: `\u4EBA\u53E3\u4E0D\u8DB3\uFF08\u5B9E\u9645\u9700 ${actualCount}\uFF09` };
-  setProvincePopulation(province, province.population - actualCount);
-  nation.resources.gold -= goldCost;
-  nation.resources.supply -= supplyCost;
-  let army = nation.army.find((a) => a.location === province.id);
-  if (!army) {
-    army = {
-      id: allocateEntityId(state, "army"),
-      ownerId: nation.id,
-      location: province.id,
-      size: 0,
-      morale: 60,
-      training: 50,
-      equipment: 50,
-      supply: 80
-    };
-    nation.army.push(army);
-  }
-  army.size += actualCount;
-  return { ok: true };
-}
-
-// src/engine/diplomacy.ts
-function settleDiplomacy(state) {
-  const result = settleDiplomacyPure(state);
-  for (const r of state.relations) Object.assign(r, result.relationsFinal[`${r.from}_${r.to}`]);
-  for (const [id, final] of Object.entries(result.nationsGovFinal)) Object.assign(state.nations[id].government, final);
-  for (const entry of result.newChronicle) addChronicle(state, entry);
-}
-function peacefulRelationPair(state, from, to) {
-  if (from === to || !state.nations[to] || state.nations[to].defeated) return null;
-  const pair = relationPair(state, from, to);
-  return pair?.every((r) => r.treaty !== "war" && r.treaty !== "truce") ? pair : null;
-}
-function settleDiplomacyPure(state) {
-  const counts = /* @__PURE__ */ new Map();
-  const neighbors = /* @__PURE__ */ new Map();
-  for (const p of Object.values(state.provinces)) {
-    counts.set(p.ownerId, (counts.get(p.ownerId) ?? 0) + 1);
-    let borders = neighbors.get(p.ownerId);
-    if (!borders) {
-      borders = /* @__PURE__ */ new Set();
-      neighbors.set(p.ownerId, borders);
-    }
-    for (const id of p.adjacent) {
-      const owner = state.provinces[id]?.ownerId;
-      if (owner && owner !== p.ownerId) borders.add(owner);
-    }
-  }
-  const armies = new Map(Object.values(state.nations).map((n3) => [n3.id, n3.army.reduce((sum, a) => sum + a.size, 0)]));
-  const warOpponents = /* @__PURE__ */ new Map();
-  for (const w of state.wars) {
-    let s1 = warOpponents.get(w.attackerId);
-    if (!s1) {
-      s1 = /* @__PURE__ */ new Set();
-      warOpponents.set(w.attackerId, s1);
-    }
-    s1.add(w.defenderId);
-    let s2 = warOpponents.get(w.defenderId);
-    if (!s2) {
-      s2 = /* @__PURE__ */ new Set();
-      warOpponents.set(w.defenderId, s2);
-    }
-    s2.add(w.attackerId);
-  }
-  const relationsFinal = {};
-  const nationsGovFinal = {};
-  const newChronicle = [];
-  const relKey = (r) => `${r.from}_${r.to}`;
-  for (const r of state.relations) {
-    let finalTruceTurns = r.truceTurns;
-    let finalTreaty = r.treaty;
-    if (r.treaty === "truce") {
-      finalTruceTurns = Math.max(0, r.truceTurns - 1);
-      if (finalTruceTurns === 0) finalTreaty = "none";
-    }
-    const borderClash = neighbors.get(r.from)?.has(r.to) ?? false;
-    const fromOps = warOpponents.get(r.from);
-    const toOps = warOpponents.get(r.to);
-    const atWarWithEachOther = !!fromOps?.has(r.to);
-    const commonEnemy = atWarWithEachOther ? false : !!(fromOps && toOps && [...fromOps].some((o) => toOps.has(o)));
-    const fromMil = armies.get(r.from), toMil = armies.get(r.to);
-    const finalThreat = fromMil === void 0 || toMil === void 0 ? r.threat : computeThreat(fromMil, toMil, counts.get(r.to) ?? 0, r.relation);
-    let finalRelation = r.relation;
-    if (finalTreaty !== "war") {
-      const d = relationDrift(finalTreaty, borderClash, finalThreat, commonEnemy);
-      finalRelation = clamp(r.relation + d, -100, 100);
-    }
-    relationsFinal[relKey(r)] = { threat: finalThreat, relation: finalRelation, truceTurns: finalTruceTurns, treaty: finalTreaty };
-  }
-  const threatThreshold = 70;
-  const coalitionMin = 3;
-  for (const nation of Object.values(state.nations)) {
-    if (nation.defeated) continue;
-    const neighborIds = neighbors.get(nation.id);
-    if (!neighborIds) continue;
-    let resisters = 0;
-    const resisterIds = [];
-    for (const nid of neighborIds) {
-      if (nid === "rebel" || state.nations[nid]?.rebelOf) continue;
-      const rf = relationsFinal[`${nid}_${nation.id}`];
-      if (rf && rf.threat >= threatThreshold) {
-        resisters++;
-        resisterIds.push(nid);
-      }
-    }
-    if (resisters >= coalitionMin) {
-      nationsGovFinal[nation.id] = {
-        stability: clamp(nation.government.stability - 5, 0, 100),
-        legitimacy: clamp(nation.government.legitimacy - 3, 0, 100)
-      };
-      for (const nid of resisterIds) {
-        const rf = relationsFinal[`${nid}_${nation.id}`];
-        if (rf) {
-          rf.relation = clamp(rf.relation - 10, -100, 100);
-          rf.threat = clamp(rf.threat + 5, 0, 100);
-        }
-      }
-      newChronicle.push({
-        id: `coalition_${nation.id}_${state.turn}`,
-        turn: state.turn,
-        kind: "milestone_diplomacy",
-        title: `${nation.name} \u906D\u8054\u519B\u53CD\u5236`,
-        desc: `${resisters} \u4E2A\u90BB\u56FD\u56E0\u5A01\u80C1\u8FC7\u5927\u8054\u5408\u62B5\u5236\uFF0C\u7A33\u5B9A -5\u3001\u5408\u6CD5\u6027 -3\u3002`,
-        actorId: nation.id
-      });
-    }
-  }
-  return { relationsFinal, nationsGovFinal, newChronicle };
 }
 
 // src/data/technologies.ts
@@ -7118,65 +6505,983 @@ function settleTechnologyPure(nation, _state) {
   };
 }
 
-// src/engine/culture.ts
-function settleCulture(nation, state, provs, provFinal) {
-  const triggered = [];
-  const culturePolicy = "assimilate";
-  const religionPolicy = "tolerant";
-  const capital = state.provinces[nation.capital];
-  const cultureTechBonus = nation.tech.culture * 0.5 + (nation.policyMods?.assimilationMod ?? 0);
-  for (const p of provs) {
-    const cultureDiff = !!capital && p.culture !== capital.culture;
-    const religionDiff = !!capital && p.religion !== capital.religion;
-    const farFromCapital = !capital || p.id !== capital.id && !capital.adjacent.includes(p.id) && !capital.adjacent.some((id) => state.provinces[id]?.adjacent.includes(p.id));
-    const dAssim = assimilationDelta(
-      p.buildings.filter((b) => b.defId === "road").length,
-      culturePolicy,
-      nation.government.efficiency,
-      cultureDiff,
-      farFromCapital
-    ) + cultureTechBonus;
-    const finalAssim = clamp(p.assimilation + dAssim, 0, 100);
-    const dLoy = loyaltyDelta(
-      nation.government.stability,
-      finalAssim,
-      p.garrison > 0,
-      p.unrest,
-      nation.activeCharacterBonuses.includes("welfare")
-    );
-    const finalLoy = clamp(p.loyalty + dLoy, 0, 100);
-    const finalReb = clamp(computeRebellion({
-      unrest: p.unrest,
-      cultureDiff,
-      religionDiff,
-      religionPolicy,
-      garrison: p.garrison,
-      stability: nation.government.stability
-    }), 0, 100);
-    if (provFinal) provFinal[p.id] = { assimilation: finalAssim, loyalty: finalLoy, rebellionRisk: finalReb };
-    else {
-      p.assimilation = finalAssim;
-      p.loyalty = finalLoy;
-      p.rebellionRisk = finalReb;
-    }
-    if (finalReb >= 100 && p.garrison === 0) triggered.push(p.id);
+// src/engine/domesticSettlement.ts
+function groupByNation(items, nationId) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const item of items) {
+    const id = nationId(item);
+    const group = groups.get(id);
+    if (group) group.push(item);
+    else groups.set(id, [item]);
   }
-  return triggered;
+  return groups;
 }
-function settleCultureReligion(nation, state, provs = provincesOf(nation.id, state.provinces)) {
-  return { rebellionTriggered: settleCulture(nation, state, provs) };
+function applyManagementPenalty(player, playerProvs) {
+  if (playerProvs.length > 0 && player.tier !== "S") {
+    const pen = overExtensionPenalty(player, playerProvs.length);
+    const stabPen = player.tier === "A" ? Math.min(pen.stabilityLoss, 2) : Math.min(pen.stabilityLoss, 5);
+    const effPen = player.tier === "A" ? Math.min(pen.taxEffLoss * 20, 5) : Math.min(pen.taxEffLoss * 20, 10);
+    if (effPen > 0) player.government.efficiency = clamp(player.government.efficiency - effPen, 0, 100);
+    if (stabPen > 0) player.government.stability = clamp(player.government.stability - stabPen, 0, 100);
+  }
 }
-function settleCultureReligionPure(nation, state, provs = provincesOf(nation.id, state.provinces)) {
-  const provFinal = {};
-  return { rebellionTriggered: settleCulture(nation, state, provs, provFinal), provFinal };
+function settleNation(state, nation, provinces, relations) {
+  const econ = settleEconomy(nation, state, provinces, relations);
+  for (const p of provinces) if (p.priorAgriBase !== void 0) delete p.priorAgriBase;
+  const pop = settlePopulation(nation, provinces, econ.grain.shortageExpected, true, nation.atWar, false);
+  settlePolitics(nation, state, provinces);
+  settleTechnology(nation, state);
+  settleCultureReligion(nation, state, provinces);
+  return { econ, pop };
+}
+function settleDomesticAffairs(state, humanIds) {
+  const byOwner = groupByNation(Object.values(state.provinces), (p) => p.ownerId);
+  const bySource = groupByNation(state.relations, (r) => r.from);
+  const rulers = new Map([...humanIds].map((id) => {
+    const nation = state.nations[id];
+    const openingProvinces = byOwner.get(id) ?? [];
+    const results = settleNation(state, nation, openingProvinces, bySource.get(id) ?? []);
+    applyManagementPenalty(nation, openingProvinces);
+    return [id, { ...results, openingProvinces, eventIds: [] }];
+  }));
+  for (const [id, provinces] of byOwner) {
+    const nation = state.nations[id];
+    if (!nation || nation.defeated || humanIds.has(id)) continue;
+    settleNation(state, nation, provinces, bySource.get(id) ?? []);
+  }
+  return rulers;
+}
+
+// src/data/terrain.ts
+var TERRAIN_LABELS = {
+  plain: "\u5E73\u539F",
+  hill: "\u4E18\u9675",
+  mountain: "\u5C71\u5730",
+  coast: "\u6D77\u5CB8",
+  forest: "\u68EE\u6797",
+  desert: "\u6C99\u6F20",
+  tundra: "\u82D4\u539F",
+  jungle: "\u4E1B\u6797",
+  swamp: "\u6CBC\u6CFD",
+  ocean: "\u6D77\u6D0B",
+  island: "\u5C9B\u5C7F"
+};
+function terrainLabel(terrain) {
+  return TERRAIN_LABELS[terrain] ?? terrain;
+}
+
+// src/utils/id.ts
+function entitySequenceFromId(id) {
+  if (typeof id !== "string") return 0;
+  const match = /^entity_([0-9a-z]+)_/.exec(id);
+  if (!match) return 0;
+  const value = Number.parseInt(match[1], 36);
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+function allocateEntityId(state, prefix = "id") {
+  const current2 = Number.isSafeInteger(state.entityIdCounter) && state.entityIdCounter >= 0 ? state.entityIdCounter : 0;
+  state.entityIdCounter = current2 + 1;
+  return `entity_${state.entityIdCounter.toString(36)}_${prefix}`;
+}
+
+// src/engine/summits.ts
+var SUMMIT_AGENDAS = {
+  trade: {
+    label: "\u7ECF\u8D38\u5F00\u653E",
+    description: "\u5546\u8BA8\u5E02\u573A\u51C6\u5165\u3001\u5173\u7A0E\u534F\u8C03\u4E0E\u957F\u671F\u8D38\u6613\u4F9D\u5B58\u3002",
+    agreementName: "\u53CC\u8FB9\u7ECF\u8D38\u6846\u67B6",
+    duration: 6
+  },
+  security: {
+    label: "\u5B89\u5168\u4E0E\u4E0D\u4FB5\u72AF",
+    description: "\u964D\u4F4E\u8BEF\u5224\u4E0E\u8FB9\u5883\u538B\u529B\uFF0C\u5E76\u4EE5\u591A\u5E74\u4E0D\u4FB5\u72AF\u627F\u8BFA\u7EA6\u675F\u53CC\u65B9\u3002",
+    agreementName: "\u53CC\u8FB9\u4E0D\u4FB5\u72AF\u58F0\u660E",
+    duration: 8
+  },
+  normalization: {
+    label: "\u5173\u7CFB\u6B63\u5E38\u5316",
+    description: "\u4FEE\u590D\u654C\u610F\u3001\u6062\u590D\u4E92\u4FE1\u5E76\u9010\u6B65\u964D\u4F4E\u5F7C\u6B64\u5A01\u80C1\u8BA4\u77E5\u3002",
+    agreementName: "\u5173\u7CFB\u6B63\u5E38\u5316\u8DEF\u7EBF\u56FE",
+    duration: 5
+  },
+  technology: {
+    label: "\u79D1\u7814\u4E0E\u5B66\u672F\u4E92\u8BBF",
+    description: "\u5EFA\u7ACB\u5B66\u8005\u3001\u5178\u7C4D\u4E0E\u6280\u672F\u4EA4\u6D41\u673A\u5236\uFF0C\u9010\u5E74\u589E\u52A0\u79D1\u7814\u79EF\u7D2F\u3002",
+    agreementName: "\u79D1\u7814\u4E92\u8BBF\u534F\u5B9A",
+    duration: 6
+  }
+};
+var SUMMIT_STANCES = {
+  conciliatory: {
+    label: "\u4E3B\u52A8\u8BA9\u6B65",
+    description: "\u627F\u62C5\u66F4\u591A\u63A5\u5F85\u4E0E\u4EA4\u6362\u6210\u672C\uFF0C\u663E\u8457\u63D0\u9AD8\u5BF9\u65B9\u63A5\u53D7\u610F\u613F\u3002",
+    cost: { adminPt: 2, influence: 30, gold: 100 },
+    score: 14
+  },
+  pragmatic: {
+    label: "\u52A1\u5B9E\u4E92\u60E0",
+    description: "\u4EE5\u5BF9\u7B49\u4EA4\u6362\u5BFB\u6C42\u53EF\u6267\u884C\u7684\u4E2D\u95F4\u65B9\u6848\u3002",
+    cost: { adminPt: 2, influence: 25, gold: 60 },
+    score: 0
+  },
+  firm: {
+    label: "\u5F3A\u52BF\u4EA4\u6D89",
+    description: "\u6210\u672C\u8F83\u4F4E\u4F46\u66F4\u4F9D\u8D56\u5B9E\u529B\u4F18\u52BF\uFF0C\u5931\u8D25\u65F6\u5916\u4EA4\u4EE3\u4EF7\u66F4\u5927\u3002",
+    cost: { adminPt: 2, influence: 35, gold: 40 },
+    score: -8
+  }
+};
+var SUMMIT_COOLDOWN = 8;
+var SUMMIT_VARIANCE = 8;
+var SUMMIT_AGREEMENT = 63;
+function average(left, right) {
+  return (left + right) / 2;
+}
+function nationPower(nation, state) {
+  const army = nation.army.reduce((sum, unit) => sum + unit.size * (0.5 + unit.morale / 200), 0);
+  const provinces = Object.values(state.provinces).filter((province) => province.ownerId === nation.id).length;
+  return army + provinces * 180 + nation.resources.gold * 0.2 + nation.government.stability * 2;
+}
+function otherWars(state, nationId, excludedId) {
+  return state.wars.filter(
+    (war) => (war.attackerId === nationId || war.defenderId === nationId) && war.attackerId !== excludedId && war.defenderId !== excludedId
+  ).length;
+}
+function factor(label, value, detail) {
+  return { label, value: Math.round(value), detail };
+}
+function agendaFactors(agenda, initiator, target, relations, state) {
+  const [forward, reverse] = relations;
+  const avgThreat = average(forward.threat, reverse.threat);
+  const tendency = target.tendency;
+  switch (agenda) {
+    case "trade":
+      return [
+        factor("\u5546\u4E1A\u53D6\u5411", (tendency.commerce + tendency.mercantilist) / 14, "\u5BF9\u65B9\u8D8A\u91CD\u89C6\u5546\u4E1A\u4E0E\u91CD\u5546\u653F\u7B56\uFF0C\u8D8A\u613F\u610F\u5F00\u653E\u5E02\u573A\u3002"),
+        factor("\u5B64\u7ACB\u503E\u5411", -tendency.isolationist / 10, "\u5B64\u7ACB\u4E3B\u4E49\u4F1A\u538B\u4F4E\u7ECF\u8D38\u8C08\u5224\u7A7A\u95F4\u3002"),
+        factor("\u65E2\u6709\u8D38\u6613", permitsTrade(forward.treaty) ? 10 : 0, "\u5DF2\u6709\u8D38\u6613\u5173\u7CFB\u66F4\u5BB9\u6613\u5347\u7EA7\u4E3A\u957F\u671F\u6846\u67B6\u3002")
+      ];
+    case "security":
+      return [
+        factor("\u5171\u540C\u907F\u6218\u9700\u6C42", Math.min(12, avgThreat / 7), "\u8F83\u9AD8\u5A01\u80C1\u4F1A\u5236\u9020\u8FBE\u6210\u4E0D\u4FB5\u72AF\u627F\u8BFA\u7684\u73B0\u5B9E\u9700\u6C42\u3002"),
+        factor("\u6269\u5F20\u503E\u5411", -(tendency.expansionist + tendency.militarism) / 14, "\u6269\u5F20\u4E0E\u519B\u56FD\u503E\u5411\u4F1A\u524A\u5F31\u627F\u8BFA\u53EF\u4FE1\u5EA6\u3002"),
+        factor("\u5916\u90E8\u6218\u4E89\u538B\u529B", otherWars(state, target.id, initiator.id) * 6, "\u5BF9\u65B9\u82E5\u53E6\u6709\u6218\u4E8B\uFF0C\u66F4\u9700\u8981\u7A33\u5B9A\u8FD9\u4E00\u65B9\u5411\u3002")
+      ];
+    case "normalization":
+      return [
+        factor("\u4FEE\u590D\u7A7A\u95F4", average(forward.relation, reverse.relation) < 0 ? 12 : 4, "\u5173\u7CFB\u8D8A\u7D27\u5F20\uFF0C\u6539\u5584\u5E26\u6765\u7684\u73B0\u5B9E\u6536\u76CA\u8D8A\u5927\u3002"),
+        factor("\u4F4E\u5A01\u80C1\u73AF\u5883", -avgThreat / 12, "\u6301\u7EED\u9AD8\u5A01\u80C1\u4F1A\u59A8\u788D\u4E92\u4FE1\u6062\u590D\u3002"),
+        factor("\u56FD\u5185\u7A33\u5B9A", (target.government.stability - 50) / 8, "\u7A33\u5B9A\u653F\u5E9C\u66F4\u6709\u80FD\u529B\u5151\u73B0\u6E10\u8FDB\u5F0F\u627F\u8BFA\u3002")
+      ];
+    case "technology":
+      return [
+        factor("\u5B66\u672F\u53D6\u5411", (tendency.scholarly + tendency.technocracy) / 12, "\u5B66\u672F\u4E0E\u6280\u672F\u5B98\u50DA\u503E\u5411\u63D0\u9AD8\u4EA4\u6D41\u610F\u613F\u3002"),
+        factor("\u5B64\u7ACB\u503E\u5411", -tendency.isolationist / 9, "\u5B64\u7ACB\u4E3B\u4E49\u4F1A\u9650\u5236\u77E5\u8BC6\u4E0E\u4EBA\u5458\u6D41\u52A8\u3002"),
+        factor("\u79D1\u7814\u57FA\u7840", (target.tech.admin + target.tech.culture - 2) * 2, "\u884C\u653F\u4E0E\u6587\u5316\u57FA\u7840\u51B3\u5B9A\u4EA4\u6D41\u673A\u5236\u80FD\u5426\u6267\u884C\u3002")
+      ];
+  }
+}
+function hasActiveNonAggressionAccord(state, left, right) {
+  return !!getActiveAccord(state, left, right, "security");
+}
+function previewDiplomaticSummit(state, initiatorId, targetId, agenda, stance) {
+  const initiator = state.nations[initiatorId];
+  const target = state.nations[targetId];
+  const reasons = [];
+  const factors = [];
+  let position;
+  const costs = SUMMIT_STANCES[stance].cost;
+  if (!initiator || initiator.defeated) reasons.push("\u53D1\u8D77\u56FD\u4E0D\u5B58\u5728\u6216\u5DF2\u7ECF\u706D\u4EA1");
+  if (!target || target.defeated || targetId === initiatorId) reasons.push("\u76EE\u6807\u56FD\u5BB6\u65E0\u6548");
+  const relations = initiator && target ? relationPair(state, initiatorId, targetId) : null;
+  if (!relations) reasons.push("\u53CC\u65B9\u5C1A\u672A\u5EFA\u7ACB\u53EF\u7528\u7684\u6B63\u5F0F\u5916\u4EA4\u6E20\u9053");
+  if (state.turn < 3) reasons.push("\u5EFA\u56FD\u521D\u671F\u5916\u4EA4\u673A\u5236\u5C1A\u672A\u6210\u719F\uFF08\u9700\u7B2C 4 \u5E74\u8D77\uFF09");
+  if (state.wars.some((war) => pairMatches(war.attackerId, war.defenderId, initiatorId, targetId))) {
+    reasons.push("\u53CC\u65B9\u6B63\u5728\u4EA4\u6218\uFF0C\u5E94\u5148\u901A\u8FC7\u505C\u6218\u6216\u548C\u5E73\u8C08\u5224\u7ED3\u675F\u6218\u4E89");
+  }
+  const lastSummit = [...state.diplomaticSummits].reverse().find((summit) => pairMatches(summit.initiatorId, summit.targetId, initiatorId, targetId));
+  const cooldownRemaining = lastSummit ? Math.max(0, SUMMIT_COOLDOWN - (state.turn - lastSummit.turn)) : 0;
+  if (cooldownRemaining > 0) reasons.push(`\u8DDD\u79BB\u4E0A\u6B21\u5143\u9996\u63A5\u89E6\u8FC7\u8FD1\uFF08\u8FD8\u9700 ${cooldownRemaining} \u5E74\uFF09`);
+  if (initiator) {
+    if (initiator.government.stability < 30) reasons.push("\u56FD\u5185\u7A33\u5B9A\u4F4E\u4E8E 30\uFF0C\u5143\u9996\u65E0\u6CD5\u79BB\u5F00\u5371\u673A\u5904\u7F6E");
+    if (initiator.government.legitimacy < 25) reasons.push("\u5408\u6CD5\u6027\u4F4E\u4E8E 25\uFF0C\u5BF9\u5916\u627F\u8BFA\u7F3A\u4E4F\u56FD\u5185\u6388\u6743");
+    if (initiator.resources.adminPt < costs.adminPt) reasons.push(`\u884C\u653F\u70B9\u4E0D\u8DB3\uFF08\u9700 ${costs.adminPt}\uFF09`);
+    if (initiator.resources.influence < costs.influence) reasons.push(`\u5F71\u54CD\u529B\u4E0D\u8DB3\uFF08\u9700 ${costs.influence}\uFF09`);
+    if (initiator.resources.gold < costs.gold) reasons.push(`\u56FD\u5E93\u4E0D\u8DB3\uFF08\u9700 ${costs.gold}\uFF09`);
+  }
+  if (target && target.government.stability < 25) reasons.push("\u5BF9\u65B9\u56FD\u5185\u5C40\u52BF\u8FC7\u4E8E\u52A8\u8361\uFF0C\u65E0\u6CD5\u5151\u73B0\u957F\u671F\u627F\u8BFA");
+  if (relations && initiator && target) {
+    const [forward, reverse] = relations;
+    const avgRelation = average(forward.relation, reverse.relation);
+    const avgTrust = average(forward.trust, reverse.trust);
+    const avgThreat = average(forward.threat, reverse.threat);
+    const treaty = forward.treaty;
+    if (treaty === "truce" && agenda !== "normalization") reasons.push("\u505C\u6218\u671F\u5185\u53EA\u80FD\u5148\u8BA8\u8BBA\u5173\u7CFB\u6B63\u5E38\u5316");
+    if (getActiveAccord(state, initiatorId, targetId, agenda)) reasons.push("\u8BE5\u8BAE\u9898\u5DF2\u6709\u751F\u6548\u4E2D\u7684\u53CC\u8FB9\u534F\u8BAE");
+    if (agenda === "trade" && (avgRelation < 5 || avgTrust < 25)) {
+      reasons.push("\u7ECF\u8D38\u5F00\u653E\u81F3\u5C11\u9700\u8981\u5173\u7CFB 5\u3001\u4FE1\u4EFB 25");
+    }
+    if (agenda === "security" && (avgRelation < -20 || avgTrust < 15)) {
+      reasons.push("\u5B89\u5168\u4F1A\u8C08\u81F3\u5C11\u9700\u8981\u5173\u7CFB -20\u3001\u4FE1\u4EFB 15");
+    }
+    if (agenda === "normalization" && avgRelation >= 55) reasons.push("\u53CC\u65B9\u5173\u7CFB\u5DF2\u8F83\u7A33\u5B9A\uFF0C\u65E0\u9700\u542F\u52A8\u6B63\u5E38\u5316\u8DEF\u7EBF\u56FE");
+    if (agenda === "normalization" && avgRelation < -55) reasons.push("\u654C\u610F\u8FC7\u6DF1\uFF0C\u5E94\u5148\u901A\u8FC7\u4F7F\u8282\u6539\u5584\u6700\u4F4E\u6C9F\u901A\u6761\u4EF6");
+    if (agenda === "technology" && (avgRelation < 20 || avgTrust < 35)) {
+      reasons.push("\u79D1\u7814\u4E92\u8BBF\u81F3\u5C11\u9700\u8981\u5173\u7CFB 20\u3001\u4FE1\u4EFB 35");
+    }
+    if (agenda === "technology" && (initiator.tech.admin + initiator.tech.culture < 2 || target.tech.admin + target.tech.culture < 2)) reasons.push("\u53CC\u65B9\u81F3\u5C11\u9700\u8981\u884C\u653F\u4E0E\u6587\u5316\u79D1\u6280\u5408\u8BA1\u8FBE\u5230 2");
+    factors.push(
+      factor("\u53CC\u8FB9\u5173\u7CFB", avgRelation * 0.25, `\u5F53\u524D\u5E73\u5747\u5173\u7CFB ${Math.round(avgRelation)}\u3002`),
+      factor("\u76F8\u4E92\u4FE1\u4EFB", (avgTrust - 40) * 0.3, `\u5F53\u524D\u5E73\u5747\u4FE1\u4EFB ${Math.round(avgTrust)}\u3002`),
+      factor("\u5A01\u80C1\u8BA4\u77E5", -avgThreat * 0.12, `\u5F53\u524D\u5E73\u5747\u5A01\u80C1 ${Math.round(avgThreat)}\u3002`)
+    );
+    if (treaty === "trade") factors.push(factor("\u8D38\u6613\u57FA\u7840", 8, "\u65E2\u6709\u8D38\u6613\u964D\u4F4E\u4E86\u6267\u884C\u6210\u672C\u3002"));
+    if (treaty === "alliance") factors.push(factor("\u540C\u76DF\u57FA\u7840", 15, "\u540C\u76DF\u5173\u7CFB\u663E\u8457\u63D0\u9AD8\u4E86\u627F\u8BFA\u53EF\u4FE1\u5EA6\u3002"));
+    if (treaty === "truce") factors.push(factor("\u505C\u6218\u9634\u5F71", -8, "\u8FD1\u671F\u51B2\u7A81\u4ECD\u538B\u4F4E\u653F\u6CBB\u4E92\u4FE1\u3002"));
+    const initiatorCapital = state.provinces[initiator.capital];
+    const targetCapital = state.provinces[target.capital];
+    if (initiator.government.type === target.government.type) factors.push(factor("\u653F\u4F53\u76F8\u8FD1", 4, "\u76F8\u8FD1\u5236\u5EA6\u4FBF\u4E8E\u7406\u89E3\u5BF9\u65B9\u627F\u8BFA\u3002"));
+    if (initiatorCapital && targetCapital && initiatorCapital.culture === targetCapital.culture) {
+      factors.push(factor("\u6587\u5316\u7EBD\u5E26", 4, "\u5171\u540C\u6587\u5316\u964D\u4F4E\u6C9F\u901A\u6210\u672C\u3002"));
+    }
+    if (initiatorCapital && targetCapital && initiatorCapital.religion === targetCapital.religion) {
+      factors.push(factor("\u5B97\u6559\u7EBD\u5E26", 3, "\u5171\u540C\u4FE1\u4EF0\u63D0\u9AD8\u793E\u4F1A\u63A5\u53D7\u5EA6\u3002"));
+    }
+    if (stance === "firm") {
+      const powerRatio = nationPower(initiator, state) / Math.max(1, nationPower(target, state));
+      factors.push(factor(
+        "\u5B9E\u529B\u652F\u6491",
+        powerRatio >= 1.25 ? 10 : powerRatio >= 0.9 ? -2 : -14,
+        `\u53D1\u8D77\u56FD\u7EFC\u5408\u5B9E\u529B\u7EA6\u4E3A\u5BF9\u65B9\u7684 ${powerRatio.toFixed(2)} \u500D\u3002`
+      ));
+    }
+    factors.push(factor("\u4EA4\u6D89\u59FF\u6001", SUMMIT_STANCES[stance].score, SUMMIT_STANCES[stance].description));
+    factors.push(...agendaFactors(agenda, initiator, target, relations, state));
+    position = negotiatingPosition(state, target, initiator, reverse, avgRelation);
+    const aligned = position.agenda === agenda;
+    const style = stance === position.stance ? { pragmatic: 12, conciliatory: 4, firm: 14 }[stance] : stance === "firm" ? -5 : stance === "conciliatory" && position.stance === "firm" ? -7 : 0;
+    const history = clamp(position.memory * 0.4, -14, 10);
+    factors.push(
+      factor("\u5BF9\u65B9\u8BC9\u6C42", aligned ? 10 + position.fit : 0, position.reason),
+      factor("\u8C08\u5224\u98CE\u683C", style, SUMMIT_STANCES[position.stance].label),
+      factor("\u5F80\u6765\u4FE1\u8A89", history < 0 && agenda === "normalization" ? history / 2 : history, "\u4FEE\u590D\u5173\u7CFB\u65F6\uFF0C\u65E7\u6028\u7684\u5F71\u54CD\u51CF\u534A\u3002")
+    );
+  }
+  const willingness = clamp(Math.round(38 + factors.reduce((sum, entry) => sum + entry.value, 0)), 0, 100);
+  const likelihood = willingness >= 75 ? "likely" : willingness >= 58 ? "plausible" : willingness >= 40 ? "uncertain" : "very_low";
+  return {
+    position,
+    eligible: reasons.length === 0,
+    reasons,
+    willingness,
+    likelihood,
+    costs,
+    factors,
+    cooldownRemaining
+  };
+}
+function outcomeFromScore(score) {
+  if (score < 25) return "rejected";
+  if (score < 43) return "breakdown";
+  if (score < SUMMIT_AGREEMENT) return "stalemate";
+  if (score < 82) return "agreement";
+  return "breakthrough";
+}
+function commitmentsFor(agenda, strength, duration) {
+  const yearly = strength === 2 ? "\u5F3A\u5316" : "\u57FA\u7840";
+  switch (agenda) {
+    case "trade":
+      return [`${duration} \u5E74\u5E02\u573A\u51C6\u5165\u6846\u67B6`, `${yearly}\u8D38\u6613\u6536\u76CA\u4E0E\u4F9D\u5B58\u589E\u957F`];
+    case "security":
+      return [`${duration} \u5E74\u53CC\u8FB9\u4E0D\u4FB5\u72AF\u627F\u8BFA`, `${yearly}\u8FB9\u5883\u964D\u6E29\u4E0E\u5A01\u80C1\u524A\u51CF`];
+    case "normalization":
+      return [`${duration} \u5E74\u5173\u7CFB\u6B63\u5E38\u5316\u8DEF\u7EBF\u56FE`, `${yearly}\u4E92\u4FE1\u6062\u590D\u673A\u5236`];
+    case "technology":
+      return [`${duration} \u5E74\u79D1\u7814\u4E0E\u5B66\u8005\u4E92\u8BBF`, `${yearly}\u5E74\u5EA6\u79D1\u7814\u79EF\u7D2F`];
+  }
+}
+function summaryFor(initiator, target, agenda, outcome2) {
+  const subject = SUMMIT_AGENDAS[agenda].label;
+  if (outcome2 === "rejected") return `${target.name} \u62D2\u7EDD\u5C31\u201C${subject}\u201D\u4E3E\u884C\u6B63\u5F0F\u4F1A\u8C08\u3002`;
+  if (outcome2 === "breakdown") return `${initiator.name} \u4E0E ${target.name} \u7684\u201C${subject}\u201D\u4F1A\u8C08\u56E0\u5206\u6B67\u516C\u5F00\u7834\u88C2\u3002`;
+  if (outcome2 === "stalemate") return `\u53CC\u65B9\u5C31\u201C${subject}\u201D\u4EA4\u6362\u7ACB\u573A\uFF0C\u4F46\u672A\u5F62\u6210\u53EF\u6267\u884C\u627F\u8BFA\u3002`;
+  if (outcome2 === "agreement") return `\u53CC\u65B9\u5C31\u201C${subject}\u201D\u8FBE\u6210\u52A1\u5B9E\u534F\u8BAE\uFF0C\u540E\u7EED\u6548\u679C\u5C06\u9010\u5E74\u5151\u73B0\u3002`;
+  return `\u53CC\u65B9\u5728\u201C${subject}\u201D\u4E0A\u53D6\u5F97\u7A81\u7834\uFF0C\u7B7E\u7F72\u4E86\u66F4\u5F3A\u3001\u66F4\u957F\u671F\u7684\u53CC\u8FB9\u534F\u8BAE\u3002`;
+}
+function calculateDiplomaticSummitResolution(state, initiatorId, targetId, agenda, stance) {
+  const preview = previewDiplomaticSummit(state, initiatorId, targetId, agenda, stance);
+  if (!preview.eligible) throw new Error(preview.reasons[0] ?? "\u4F1A\u8C08\u6761\u4EF6\u4E0D\u8DB3");
+  const initiator = state.nations[initiatorId];
+  const target = state.nations[targetId];
+  const rng = mulberry32(
+    state.seed ^ Math.imul(state.turn + 1, 2654435761) ^ stableHash(`${initiatorId}|${targetId}|${agenda}|${stance}`)
+  );
+  const score = clamp(preview.willingness + Math.floor(rng() * (2 * SUMMIT_VARIANCE + 1)) - SUMMIT_VARIANCE, 0, 100);
+  const outcome2 = outcomeFromScore(score);
+  const accepted = outcome2 === "agreement" || outcome2 === "breakthrough";
+  const strength = outcome2 === "breakthrough" ? 2 : 1;
+  const duration = SUMMIT_AGENDAS[agenda].duration + (strength === 2 ? 2 : 0);
+  const commitments = accepted ? commitmentsFor(agenda, strength, duration) : [];
+  let relationDelta = 0;
+  let trustDelta = 0;
+  let threatDelta = 0;
+  let tradeDepDelta = 0;
+  if (outcome2 === "rejected") {
+    relationDelta = stance === "firm" ? -4 : -1;
+    trustDelta = stance === "firm" ? -4 : -2;
+  } else if (outcome2 === "breakdown") {
+    relationDelta = stance === "firm" ? -10 : -6;
+    trustDelta = -8;
+    threatDelta = 5;
+  } else if (outcome2 === "stalemate") {
+    relationDelta = 1;
+  } else if (outcome2 === "agreement") {
+    relationDelta = 6;
+    trustDelta = 8;
+    threatDelta = -4;
+    tradeDepDelta = agenda === "trade" ? 20 : 0;
+  } else {
+    relationDelta = 12;
+    trustDelta = 14;
+    threatDelta = -8;
+    tradeDepDelta = agenda === "trade" ? 35 : 0;
+  }
+  const actualCosts = outcome2 === "rejected" ? { adminPt: 1, influence: 10, gold: 0 } : preview.costs;
+  return {
+    record: {
+      turn: state.turn,
+      initiatorId,
+      targetId,
+      agenda,
+      stance,
+      outcome: outcome2,
+      score,
+      summary: summaryFor(initiator, target, agenda, outcome2),
+      commitments
+    },
+    costs: actualCosts,
+    relationDelta,
+    trustDelta,
+    threatDelta,
+    tradeDepDelta,
+    accord: accepted ? {
+      partyA: initiatorId,
+      partyB: targetId,
+      agenda,
+      startedTurn: state.turn,
+      expiresTurn: state.turn + duration,
+      strength
+    } : void 0
+  };
+}
+function applyDiplomaticSummitResolution(state, resolution) {
+  const initiator = state.nations[resolution.record.initiatorId];
+  if (!initiator) throw new Error("\u4F1A\u8C08\u53D1\u8D77\u56FD\u4E0D\u5B58\u5728");
+  initiator.resources.adminPt -= resolution.costs.adminPt;
+  initiator.resources.influence -= resolution.costs.influence;
+  initiator.resources.gold -= resolution.costs.gold;
+  const pair = relationPair(state, resolution.record.initiatorId, resolution.record.targetId);
+  if (pair) {
+    for (const relation of pair) {
+      relation.relation = clamp(relation.relation + resolution.relationDelta, -100, 100);
+      relation.trust = clamp(relation.trust + resolution.trustDelta, 0, 100);
+      relation.threat = clamp(relation.threat + resolution.threatDelta, 0, 100);
+      relation.tradeDep = clamp(relation.tradeDep + resolution.tradeDepDelta, 0, 100);
+      if (resolution.accord?.agenda === "trade" && relation.treaty === "none") relation.treaty = "trade";
+    }
+  }
+  const record = {
+    id: allocateEntityId(state, "summit"),
+    ...resolution.record
+  };
+  state.diplomaticSummits.push(record);
+  if (resolution.accord) {
+    state.diplomaticAccords.push({
+      id: allocateEntityId(state, "accord"),
+      ...resolution.accord
+    });
+    addChronicle(state, {
+      id: `summit_${record.id}`,
+      turn: state.turn,
+      kind: "milestone_diplomacy",
+      title: SUMMIT_AGENDAS[record.agenda].agreementName,
+      desc: record.summary,
+      actorId: record.initiatorId
+    });
+  }
+  state._relMap = void 0;
+  return record;
+}
+function addPairValue(state, accord, field, amount) {
+  const pair = relationPair(state, accord.partyA, accord.partyB);
+  if (!pair) return;
+  for (const relation of pair) {
+    const min = field === "relation" ? -100 : 0;
+    relation[field] = clamp(relation[field] + amount, min, 100);
+  }
+}
+function breachAccord(state, accord, attackerId, defenderId) {
+  const left = state.nations[accord.partyA];
+  const right = state.nations[accord.partyB];
+  recordDiplomaticIncident(state, defenderId, attackerId, "accord", -24, "\u5728\u534F\u8BAE\u671F\u5185\u53D1\u52A8\u6218\u4E89");
+  addPairValue(state, accord, "relation", -20);
+  addPairValue(state, accord, "trust", -25);
+  addChronicle(state, {
+    id: `accord_breach_${accord.id}`,
+    turn: state.turn,
+    kind: "milestone_diplomacy",
+    title: `${SUMMIT_AGENDAS[accord.agenda].agreementName}\u7834\u88C2`,
+    desc: `${left.name} \u4E0E ${right.name} \u7206\u53D1\u6218\u4E89\uFF0C\u65E2\u6709\u627F\u8BFA\u5931\u6548\u5E76\u9020\u6210\u4E25\u91CD\u4FE1\u4EFB\u635F\u5931\u3002`,
+    actorId: attackerId
+  });
+}
+function breakWartimeAccords(state, attackerId, defenderId) {
+  state.diplomaticAccords = state.diplomaticAccords.filter((accord) => {
+    if (!pairMatches(attackerId, defenderId, accord.partyA, accord.partyB) || !isAccordActive(state, accord)) return true;
+    breachAccord(state, accord, attackerId, defenderId);
+    return false;
+  });
+}
+function settleDiplomaticAccords(state) {
+  const active = [];
+  for (const accord of state.diplomaticAccords) {
+    const left = state.nations[accord.partyA];
+    const right = state.nations[accord.partyB];
+    if (!left || !right || left.defeated || right.defeated) continue;
+    const conflict = state.wars.find((war) => pairMatches(war.attackerId, war.defenderId, accord.partyA, accord.partyB));
+    if (conflict) {
+      breachAccord(state, accord, conflict.attackerId, conflict.defenderId);
+      continue;
+    }
+    if (state.turn > accord.expiresTurn) {
+      for (const [observer, actor] of [[left, right], [right, left]]) {
+        recordDiplomaticIncident(state, observer.id, actor.id, "accord", 10, "\u53CC\u8FB9\u534F\u8BAE\u5C65\u884C\u81F3\u671F\u6EE1");
+      }
+      addChronicle(state, {
+        id: `accord_end_${accord.id}`,
+        turn: state.turn,
+        kind: "milestone_diplomacy",
+        title: `${SUMMIT_AGENDAS[accord.agenda].agreementName}\u671F\u6EE1`,
+        desc: `${left.name} \u4E0E ${right.name} \u7684\u534F\u8BAE\u6309\u671F\u7ED3\u675F\uFF0C\u540E\u7EED\u5173\u7CFB\u5C06\u91CD\u65B0\u53D6\u51B3\u4E8E\u73B0\u5B9E\u5229\u76CA\u3002`,
+        actorId: accord.partyA
+      });
+      continue;
+    }
+    if (state.turn <= accord.startedTurn) {
+      active.push(accord);
+      continue;
+    }
+    const strength = accord.strength;
+    if (accord.agenda === "trade") {
+      left.resources.gold += 8 * strength;
+      right.resources.gold += 8 * strength;
+      addPairValue(state, accord, "tradeDep", 3 * strength);
+      addPairValue(state, accord, "relation", strength);
+      addPairValue(state, accord, "trust", strength);
+    } else if (accord.agenda === "security") {
+      addPairValue(state, accord, "threat", -4 * strength);
+      addPairValue(state, accord, "relation", strength);
+      addPairValue(state, accord, "trust", strength);
+    } else if (accord.agenda === "normalization") {
+      addPairValue(state, accord, "relation", 2 * strength);
+      addPairValue(state, accord, "trust", strength);
+      addPairValue(state, accord, "threat", -2 * strength);
+    } else {
+      left.resources.sciPt += 4 * strength;
+      right.resources.sciPt += 4 * strength;
+      addPairValue(state, accord, "relation", strength);
+      addPairValue(state, accord, "trust", strength);
+    }
+    active.push(accord);
+  }
+  state.diplomaticAccords = active;
+  state._relMap = void 0;
+}
+
+// src/engine/military.ts
+function warDeclarationBlocker(state, from, to) {
+  const attacker = state.nations[from], defender = state.nations[to];
+  if (from === to || !attacker || !defender || attacker.defeated || defender.defeated) return "\u5BA3\u6218\u76EE\u6807\u65E0\u6548";
+  const pair = relationPair(state, from, to);
+  if (!pair) return "\u7F3A\u5C11\u5916\u4EA4\u5173\u7CFB\u6570\u636E";
+  if (pair.some((r) => r.treaty === "alliance")) return "\u4E0D\u80FD\u5411\u76DF\u53CB\u5BA3\u6218";
+  if (pair.some((r) => r.treaty === "truce" && r.truceTurns > 0)) return "\u505C\u6218\u671F\u5185\u4E0D\u80FD\u5BA3\u6218";
+  if (hasActiveNonAggressionAccord(state, from, to)) return "\u53CC\u65B9\u4ECD\u53D7\u4E0D\u4FB5\u72AF\u534F\u8BAE\u7EA6\u675F";
+  if (state.wars.some((w) => w.attackerId === from && w.defenderId === to || w.attackerId === to && w.defenderId === from)) return "\u53CC\u65B9\u5DF2\u7ECF\u5904\u4E8E\u6218\u4E89\u4E2D";
+  return null;
+}
+function declareWar(state, attackerId, defenderId, targetProvinceId) {
+  if (state.provinces[targetProvinceId]?.ownerId !== defenderId || warDeclarationBlocker(state, attackerId, defenderId)) return null;
+  const war = {
+    id: allocateEntityId(state, "war"),
+    attackerId,
+    defenderId,
+    targetProvinceId,
+    progress: 0,
+    turns: 0,
+    battleReports: []
+  };
+  state.wars.push(war);
+  breakWartimeAccords(state, attackerId, defenderId);
+  for (const r of relationPair(state, attackerId, defenderId)) {
+    r.treaty = "war";
+    r.relation = -100;
+    r.truceTurns = 0;
+  }
+  state.nations[attackerId].atWar = true;
+  state.nations[defenderId].atWar = true;
+  return war;
+}
+function moveArmy(state, nation, armyId, toProvinceId, fromProvince, toProvince) {
+  const army = nation.army.find((a) => a.id === armyId);
+  if (!army) return { ok: false, reason: "\u519B\u961F\u4E0D\u5B58\u5728" };
+  if (army.size <= 0) return { ok: false, reason: "\u519B\u961F\u65E0\u5175" };
+  if (toProvince.ownerId !== nation.id) return { ok: false, reason: "\u76EE\u6807\u7701\u4EFD\u975E\u5DF1\u65B9" };
+  if (army.location === toProvinceId) return { ok: false, reason: "\u5DF2\u5728\u76EE\u6807\u7701\u4EFD" };
+  const isAdjacent = fromProvince.adjacent.includes(toProvinceId);
+  const isCapitalHub = toProvinceId === nation.capital || army.location === nation.capital;
+  if (!isAdjacent && !isCapitalHub) return { ok: false, reason: "\u4E0D\u76F8\u90BB\u4E14\u975E\u9996\u90FD\u67A2\u7EBD" };
+  const baseCost = isCapitalHub ? 3 : 5;
+  const goldCost = Math.round(baseCost + army.size * (isCapitalHub ? 0.15 : 0.3));
+  if (nation.resources.gold < goldCost) return { ok: false, reason: `\u91D1\u4E0D\u8DB3\uFF08\u9700 ${goldCost}\uFF09` };
+  nation.resources.gold -= goldCost;
+  relocateArmy(state, nation, army, toProvinceId);
+  return { ok: true };
+}
+function relocateArmy(state, nation, army, destination) {
+  if (army.location === destination) return;
+  const dest = nation.army.find((a) => a.location === destination);
+  if (!dest) {
+    const moved = { ...army, id: allocateEntityId(state, "army"), location: destination };
+    nation.army = [...nation.army.filter((a) => a.id !== army.id), moved];
+    return;
+  }
+  const total = dest.size + army.size;
+  for (const field of ["morale", "training", "equipment", "supply"]) {
+    dest[field] = Math.round((dest[field] * dest.size + army[field] * army.size) / Math.max(1, total));
+  }
+  dest.size = total;
+  nation.army = nation.army.filter((a) => a.id !== army.id);
+}
+function makePeace(state, war) {
+  const current2 = state.wars.find((w) => w.id === war.id);
+  if (!current2) return;
+  const result = emptyWarResult();
+  const outcome2 = current2.progress >= 60 ? "attacker" : current2.progress <= 40 ? "defender" : "draw";
+  finishWar(state, result, current2, outcome2, current2.progress);
+  finalizeWars(state, result);
+  applySettleWarsResult(state, result);
+}
+function emptyWarResult() {
+  return { warUpdates: {}, peaceWarIds: [], armyFinals: {}, provFinals: {}, nationDeltas: {}, relationFinals: {}, newChronicle: [], atWarClear: [] };
+}
+function projectedOwner(result, province) {
+  return result.provFinals[province.id]?.ownerId ?? province.ownerId;
+}
+function nationDelta(result, id) {
+  return result.nationDeltas[id] ??= { goldDelta: 0, foodDelta: 0 };
+}
+function chargeWarCost(res, nation, size) {
+  const cost = warCostPerTurn(size);
+  const delta = nationDelta(res, nation.id);
+  delta.goldDelta -= cost.gold;
+  delta.foodDelta -= cost.food;
+  delta.warExhaustionFinal = clamp((delta.warExhaustionFinal ?? nation.warExhaustion) + cost.exhaustionDelta * (nationalCharacterMods(nation.activeCharacterBonuses).warExhaustionMod ?? 1), 0, 100);
+  return { cost, delta };
+}
+function frontArmy(result, nation, onFront) {
+  const changes = result.nationDeltas[nation.id];
+  for (const army of nation.army) {
+    const location = changes?.armyLocationOverrides?.[army.id] ?? army.location;
+    if (!onFront(location) || changes?.armyRemovals?.includes(army.id)) continue;
+    const final = result.armyFinals[`${nation.id}:${army.id}`];
+    if ((final?.size ?? army.size) > 0) return { ...army, ...final, location };
+  }
+}
+function cedeProvince(state, res, target, attacker, defender, war) {
+  const changes = nationDelta(res, defender.id);
+  res.provFinals[target.id] = { ownerId: attacker.id, loyalty: 30, assimilation: 20, unrest: 40, garrison: 0, isCapital: false };
+  const remaining = Object.values(state.provinces).filter((p) => projectedOwner(res, p) === defender.id);
+  const capital = changes.capital ?? defender.capital;
+  const land = remaining.filter((p) => p.terrain !== "ocean");
+  const fallback = land.find((p) => target.adjacent.includes(p.id)) ?? land.find((p) => p.id === capital) ?? land[0];
+  res.newChronicle.push({
+    id: `peace_win_${war.id}_${state.turn}`,
+    turn: state.turn,
+    kind: "milestone_war",
+    title: `${attacker.name} \u653B\u5360 ${target.name}`,
+    desc: `${defender.name} \u5272\u8BA9 ${target.name}\u3002`,
+    actorId: attacker.id
+  });
+  if (!fallback) {
+    changes.defeated = true;
+    for (const water of remaining) {
+      res.provFinals[water.id] = { ...res.provFinals[water.id], ownerId: attacker.id, isCapital: false, garrison: 0 };
+    }
+    if (attacker.isPlayer || state.sharedChronicles) res.newChronicle.push({
+      turn: state.turn,
+      kind: "victory",
+      title: `\u706D ${defender.name}`,
+      desc: `${defender.name} \u56FD\u795A\u7EC8\u7EDD\uFF0C\u6211\u519B\u653B\u4E0B\u5176\u6700\u540E\u4E00\u7701${target.name}\u3002`,
+      actorId: attacker.id
+    });
+  } else if (capital === target.id) {
+    changes.capital = fallback.id;
+    (res.provFinals[fallback.id] ??= {}).isCapital = true;
+  }
+  for (const army of defender.army) {
+    const location = changes.armyLocationOverrides?.[army.id] ?? army.location;
+    if (fallback && location !== target.id) continue;
+    if (fallback) (changes.armyLocationOverrides ??= {})[army.id] = fallback.id;
+    else {
+      (changes.armyRemovals ??= []).push(army.id);
+      res.newChronicle.push({
+        id: `orphan_disband_${army.id}_${state.turn}`,
+        turn: state.turn,
+        kind: "milestone_war",
+        title: "\u6B8B\u519B\u6E83\u6563",
+        desc: `${defender.name} \u5728 ${target.name} \u7684\u9A7B\u519B\u56E0\u65E0\u672C\u571F\u53EF\u64A4\uFF0C\u6E83\u6563\u6D88\u5931\u3002`,
+        actorId: defender.id
+      });
+    }
+  }
+}
+function objectiveIsValid(state, res, war) {
+  const target = state.provinces[war.targetProvinceId];
+  return !!target && projectedOwner(res, target) === war.defenderId && [war.attackerId, war.defenderId].every((id) => state.nations[id] && !state.nations[id].defeated && !res.nationDeltas[id]?.defeated);
+}
+function finishWar(state, res, war, outcome2, progress) {
+  res.peaceWarIds.push(war.id);
+  if (outcome2 !== "draw" && objectiveIsValid(state, res, war)) {
+    const attacker = state.nations[war.attackerId], defender = state.nations[war.defenderId];
+    const a = nationDelta(res, attacker.id), d = nationDelta(res, defender.id);
+    if (outcome2 === "attacker") {
+      cedeProvince(state, res, state.provinces[war.targetProvinceId], attacker, defender, war);
+      const tribute = Math.min(Math.max(0, defender.resources.gold + d.goldDelta), 100 + progress);
+      d.goldDelta -= tribute;
+      a.goldDelta += tribute;
+    } else {
+      const indemnity = Math.min(Math.max(0, attacker.resources.gold + a.goldDelta), 80);
+      a.goldDelta -= indemnity;
+      d.goldDelta += indemnity;
+      a.warExhaustionFinal = clamp((a.warExhaustionFinal ?? attacker.warExhaustion) + 10, 0, 100);
+      res.newChronicle.push({
+        id: `peace_lose_${war.id}_${state.turn}`,
+        turn: state.turn,
+        kind: "milestone_war",
+        title: `${attacker.name} \u6218\u8D25`,
+        desc: `${attacker.name} \u8FDB\u653B ${defender.name} \u5931\u8D25\uFF0C\u8D54\u6B3E ${indemnity} \u91D1\u3002`,
+        actorId: attacker.id
+      });
+    }
+  }
+  for (const relation of relationPair(state, war.attackerId, war.defenderId) ?? []) {
+    res.relationFinals[`${relation.from}->${relation.to}`] = { treaty: "truce", truceTurns: 10, relation: -45, trust: Math.min(clamp(relation.trust - 20, 0, 100), 25) };
+  }
+}
+function finalizeWars(state, res) {
+  const ended = new Set(res.peaceWarIds);
+  const stillFighting = /* @__PURE__ */ new Set();
+  for (const war of state.wars) {
+    if (ended.has(war.id)) continue;
+    if (!objectiveIsValid(state, res, war)) finishWar(state, res, war, "draw", war.progress);
+    else {
+      stillFighting.add(war.attackerId);
+      stillFighting.add(war.defenderId);
+    }
+  }
+  res.atWarClear = Object.keys(state.nations).filter((id) => !stillFighting.has(id));
+}
+function fieldArmyPower(nation, army, terrainMod) {
+  const mods = nationalCharacterMods(nation.activeCharacterBonuses);
+  const morale = clamp(army.morale * (mods.moraleMod ?? 1), 0, 100);
+  const power = computeCombat({ army: { ...army, morale }, milLv: nation.tech.mil, general: nation.ruler.ability, terrainMod });
+  return power * (mods.combatMod ?? 1) * (nation.policyMods?.combatMod ?? 1);
+}
+function settleWarsPure(state) {
+  const res = emptyWarResult();
+  for (const war of state.wars) {
+    const newTurns = war.turns + 1;
+    const attacker = state.nations[war.attackerId];
+    const defender = state.nations[war.defenderId];
+    if (!objectiveIsValid(state, res, war)) {
+      finishWar(state, res, war, "draw", war.progress);
+      continue;
+    }
+    const prov = state.provinces[war.targetProvinceId];
+    const attackerArmy = frontArmy(res, attacker, (id) => id === prov.id || prov.adjacent.includes(id) && !!state.provinces[id] && projectedOwner(res, state.provinces[id]) === attacker.id);
+    const defenderArmy = frontArmy(res, defender, (id) => id === prov.id);
+    if (!attackerArmy) {
+      finishWar(state, res, war, "defender", war.progress);
+      continue;
+    }
+    const garrison = res.provFinals[prov.id]?.garrison ?? prov.garrison;
+    const terrain = prov?.terrain ?? "plain";
+    const terrainMod = TERRAIN_COMBAT_MOD[terrain];
+    const attPower = fieldArmyPower(attacker, attackerArmy, terrainMod);
+    const defPower = defenderArmy ? fieldArmyPower(defender, defenderArmy, terrainMod * 1.1) : garrison * 0.5;
+    const result = resolveBattle(attPower, defPower, attackerArmy.size, defenderArmy?.size ?? garrison);
+    const newProgress = clamp(war.progress + result.progressDelta, 0, 100);
+    const reports = war.battleReports?.slice(-19) ?? [];
+    const outcome2 = result.progressDelta > 5 ? "advance" : result.progressDelta < -5 ? "repelled" : "stalemate";
+    const provName = prov?.name ?? war.targetProvinceId;
+    const narrative = outcome2 === "advance" ? `\u7B2C${newTurns}\u5E74\uFF0C\u6211\u519B\u4E8E${provName}${terrainLabel(terrain)}\u63A8\u8FDB\uFF0C\u65A9\u654C${Math.round(result.defenderLoss)}\uFF0C\u58EB\u6C14\u5927\u632F\u3002` : outcome2 === "repelled" ? `\u7B2C${newTurns}\u5E74\uFF0C${provName}\u653B\u52BF\u53D7\u632B\uFF0C\u6298\u635F${Math.round(result.attackerLoss)}\u4EBA\uFF0C\u654C\u9635\u7A33\u56FA\u3002` : `\u7B2C${newTurns}\u5E74\uFF0C${provName}\u6218\u4E8B\u80F6\u7740\uFF0C\u53CC\u65B9\u5404\u6298${Math.round(result.attackerLoss)}\u3001${Math.round(result.defenderLoss)}\u4EBA\u3002`;
+    reports.push({
+      turn: state.turn,
+      attSize: attackerArmy.size,
+      defSize: defenderArmy?.size ?? garrison,
+      attLoss: Math.round(result.attackerLoss),
+      defLoss: Math.round(result.defenderLoss),
+      progressDelta: Math.round(result.progressDelta),
+      outcome: outcome2,
+      narrative
+    });
+    res.warUpdates[war.id] = { turns: newTurns, progress: newProgress, battleReports: reports };
+    let attSizeAfterBattle = Math.max(0, Math.round(attackerArmy.size - result.attackerLoss));
+    const attMoraleAfter = clamp(attackerArmy.morale + result.attackerMoraleDelta, 0, 100);
+    if (defenderArmy) {
+      res.armyFinals[`${defender.id}:${defenderArmy.id}`] = {
+        size: Math.max(0, Math.round(defenderArmy.size - result.defenderLoss)),
+        morale: clamp(defenderArmy.morale + result.defenderMoraleDelta, 0, 100)
+      };
+    } else if (prov) {
+      res.provFinals[prov.id] = { ...res.provFinals[prov.id], garrison: Math.max(0, garrison - Math.round(result.defenderLoss)) };
+    }
+    const { cost, delta } = chargeWarCost(res, attacker, attSizeAfterBattle);
+    delta.stabilityFinal = clamp((delta.stabilityFinal ?? attacker.government.stability) + cost.stabilityDelta, 0, 100);
+    attSizeAfterBattle = Math.max(0, Math.round(attSizeAfterBattle - cost.attrition));
+    res.armyFinals[`${attacker.id}:${attackerArmy.id}`] = { size: attSizeAfterBattle, morale: attMoraleAfter };
+    const defenderSizeAfterBattle = defenderArmy ? res.armyFinals[`${defender.id}:${defenderArmy.id}`]?.size ?? defenderArmy.size : res.provFinals[prov?.id ?? ""]?.garrison ?? prov?.garrison ?? 0;
+    chargeWarCost(res, defender, defenderSizeAfterBattle);
+    const defendersGone = !frontArmy(res, defender, (id) => id === prov.id) && (res.provFinals[prov.id]?.garrison ?? garrison) <= 0;
+    if (attSizeAfterBattle > 0 && (newProgress >= 100 || defendersGone)) finishWar(state, res, war, "attacker", newProgress);
+    else if (attSizeAfterBattle === 0 || newProgress === 0 && result.progressDelta < 0) finishWar(state, res, war, "defender", newProgress);
+  }
+  finalizeWars(state, res);
+  return res;
+}
+function applySettleWarsResult(state, result) {
+  for (const war of state.wars) {
+    const update = result.warUpdates[war.id];
+    if (update) {
+      war.turns = update.turns;
+      war.progress = update.progress;
+      war.battleReports = update.battleReports;
+    }
+  }
+  const peaceIds = new Set(result.peaceWarIds);
+  state.wars = state.wars.filter((war) => !peaceIds.has(war.id));
+  for (const [key, final] of Object.entries(result.armyFinals)) {
+    const separator = key.indexOf(":");
+    if (separator < 0) continue;
+    const nation = state.nations[key.slice(0, separator)];
+    const army = nation?.army.find((entry) => entry.id === key.slice(separator + 1));
+    if (army) {
+      if (final.size > 0) Object.assign(army, final);
+      else nation.army = nation.army.filter((a) => a.id !== army.id);
+    }
+  }
+  for (const [provinceId, final] of Object.entries(result.provFinals)) {
+    const province = state.provinces[provinceId];
+    if (!province) continue;
+    if (final.ownerId && final.ownerId !== province.ownerId && !result.nationDeltas[province.ownerId]?.defeated) {
+      rememberCession(state, provinceId, province.ownerId, final.ownerId);
+    }
+    Object.assign(province, final);
+  }
+  for (const [nationId, delta] of Object.entries(result.nationDeltas)) {
+    const nation = state.nations[nationId];
+    if (!nation) continue;
+    nation.resources.gold += delta.goldDelta;
+    nation.resources.food += delta.foodDelta;
+    if (delta.warExhaustionFinal !== void 0) nation.warExhaustion = delta.warExhaustionFinal;
+    if (delta.stabilityFinal !== void 0) nation.government.stability = delta.stabilityFinal;
+    if (delta.capital !== void 0) nation.capital = delta.capital;
+    if (delta.defeated !== void 0) nation.defeated = delta.defeated;
+    if (delta.defeated) {
+      state.pendingEvents = state.pendingEvents.filter((entry) => entry.nationId !== nationId);
+      if (state.pendingEventOptions?.nationId === nationId) state.pendingEventOptions = null;
+    }
+    if (delta.armyLocationOverrides) {
+      for (const [armyId, location] of Object.entries(delta.armyLocationOverrides)) {
+        const army = nation.army.find((entry) => entry.id === armyId);
+        if (army) army.location = location;
+      }
+    }
+    if (delta.armyRemovals?.length) {
+      const removals = new Set(delta.armyRemovals);
+      nation.army = nation.army.filter((army) => !removals.has(army.id));
+    }
+  }
+  for (const [key, final] of Object.entries(result.relationFinals)) {
+    const separator = key.indexOf("->");
+    if (separator < 0) continue;
+    const relation = findRelation(state.relations, key.slice(0, separator), key.slice(separator + 2));
+    if (relation) Object.assign(relation, final);
+  }
+  for (const entry of result.newChronicle) addChronicle(state, entry);
+  for (const nationId of result.atWarClear) {
+    const nation = state.nations[nationId];
+    if (nation) nation.atWar = false;
+  }
+}
+function recruitedHeadcount(nation, count) {
+  const mods = nationalCharacterMods(nation.activeCharacterBonuses);
+  const government = GOVERNMENTS[nation.government.type]?.mobilizationMultiplier ?? 1;
+  const multiplier = government * (mods.conscriptionMod ?? 1) * (mods.mobilizationMod ?? 1) * (nation.policyMods?.mobilizationMod ?? 1);
+  return Math.max(1, Math.round(count * multiplier));
+}
+function recruit(state, nation, province, count) {
+  if (!Number.isSafeInteger(count) || count <= 0) return { ok: false, reason: "\u5F81\u5175\u6570\u91CF\u5FC5\u987B\u662F\u6B63\u6574\u6570" };
+  const goldCost = count * 1.5;
+  const supplyCost = count * 0.2;
+  if (nation.resources.gold < goldCost) return { ok: false, reason: "\u91D1\u4E0D\u8DB3" };
+  if (nation.resources.supply < supplyCost) return { ok: false, reason: "\u8865\u7ED9\u4E0D\u8DB3" };
+  if (province.ownerId !== nation.id) return { ok: false, reason: "\u975E\u5DF1\u7701" };
+  const actualCount = recruitedHeadcount(nation, count);
+  if (province.population < actualCount) return { ok: false, reason: `\u4EBA\u53E3\u4E0D\u8DB3\uFF08\u5B9E\u9645\u9700 ${actualCount}\uFF09` };
+  setProvincePopulation(province, province.population - actualCount);
+  nation.resources.gold -= goldCost;
+  nation.resources.supply -= supplyCost;
+  let army = nation.army.find((a) => a.location === province.id);
+  if (!army) {
+    army = {
+      id: allocateEntityId(state, "army"),
+      ownerId: nation.id,
+      location: province.id,
+      size: 0,
+      morale: 60,
+      training: 50,
+      equipment: 50,
+      supply: 80
+    };
+    nation.army.push(army);
+  }
+  army.size += actualCount;
+  return { ok: true };
+}
+
+// src/engine/diplomacy.ts
+function settleDiplomacy(state) {
+  const result = settleDiplomacyPure(state);
+  for (const r of state.relations) Object.assign(r, result.relationsFinal[`${r.from}_${r.to}`]);
+  for (const [id, final] of Object.entries(result.nationsGovFinal)) Object.assign(state.nations[id].government, final);
+  for (const entry of result.newChronicle) addChronicle(state, entry);
+}
+function peacefulRelationPair(state, from, to) {
+  if (from === to || !state.nations[to] || state.nations[to].defeated) return null;
+  const pair = relationPair(state, from, to);
+  return pair?.every((r) => r.treaty !== "war" && r.treaty !== "truce") ? pair : null;
+}
+function establishTrade(pair) {
+  for (const r of pair) {
+    r.treaty = "trade";
+    r.tradeDep = Math.max(r.tradeDep, 20);
+  }
+}
+function settleDiplomacyPure(state) {
+  const counts = /* @__PURE__ */ new Map();
+  const neighbors = /* @__PURE__ */ new Map();
+  for (const p of Object.values(state.provinces)) {
+    counts.set(p.ownerId, (counts.get(p.ownerId) ?? 0) + 1);
+    let borders = neighbors.get(p.ownerId);
+    if (!borders) {
+      borders = /* @__PURE__ */ new Set();
+      neighbors.set(p.ownerId, borders);
+    }
+    for (const id of p.adjacent) {
+      const owner = state.provinces[id]?.ownerId;
+      if (owner && owner !== p.ownerId) borders.add(owner);
+    }
+  }
+  const armies = new Map(Object.values(state.nations).map((n3) => [n3.id, n3.army.reduce((sum, a) => sum + a.size, 0)]));
+  const warOpponents = /* @__PURE__ */ new Map();
+  for (const w of state.wars) {
+    let s1 = warOpponents.get(w.attackerId);
+    if (!s1) {
+      s1 = /* @__PURE__ */ new Set();
+      warOpponents.set(w.attackerId, s1);
+    }
+    s1.add(w.defenderId);
+    let s2 = warOpponents.get(w.defenderId);
+    if (!s2) {
+      s2 = /* @__PURE__ */ new Set();
+      warOpponents.set(w.defenderId, s2);
+    }
+    s2.add(w.attackerId);
+  }
+  const relationsFinal = {};
+  const nationsGovFinal = {};
+  const newChronicle = [];
+  const relKey = (r) => `${r.from}_${r.to}`;
+  for (const r of state.relations) {
+    let finalTruceTurns = r.truceTurns;
+    let finalTreaty = r.treaty;
+    if (r.treaty === "truce") {
+      finalTruceTurns = Math.max(0, r.truceTurns - 1);
+      if (finalTruceTurns === 0) finalTreaty = "none";
+    }
+    const borderClash = neighbors.get(r.from)?.has(r.to) ?? false;
+    const fromOps = warOpponents.get(r.from);
+    const toOps = warOpponents.get(r.to);
+    const atWarWithEachOther = !!fromOps?.has(r.to);
+    const commonEnemy = atWarWithEachOther ? false : !!(fromOps && toOps && [...fromOps].some((o) => toOps.has(o)));
+    const fromMil = armies.get(r.from), toMil = armies.get(r.to);
+    const finalThreat = fromMil === void 0 || toMil === void 0 ? r.threat : computeThreat(fromMil, toMil, counts.get(r.to) ?? 0, r.relation);
+    let finalRelation = r.relation;
+    if (finalTreaty !== "war") {
+      const d = relationDrift(finalTreaty, borderClash, finalThreat, commonEnemy, r.relation, r.trust);
+      finalRelation = clamp(r.relation + d, -100, 100);
+    }
+    relationsFinal[relKey(r)] = { threat: finalThreat, relation: finalRelation, truceTurns: finalTruceTurns, treaty: finalTreaty };
+  }
+  const threatThreshold = 70;
+  const coalitionMin = 3;
+  for (const nation of Object.values(state.nations)) {
+    if (nation.defeated) continue;
+    const neighborIds = neighbors.get(nation.id);
+    if (!neighborIds) continue;
+    let resisters = 0;
+    const resisterIds = [];
+    for (const nid of neighborIds) {
+      if (nid === "rebel" || state.nations[nid]?.rebelOf) continue;
+      const rf = relationsFinal[`${nid}_${nation.id}`];
+      if (rf && rf.threat >= threatThreshold) {
+        resisters++;
+        resisterIds.push(nid);
+      }
+    }
+    if (resisters >= coalitionMin) {
+      nationsGovFinal[nation.id] = {
+        stability: clamp(nation.government.stability - 5, 0, 100),
+        legitimacy: clamp(nation.government.legitimacy - 3, 0, 100)
+      };
+      for (const nid of resisterIds) {
+        const rf = relationsFinal[`${nid}_${nation.id}`];
+        if (rf) {
+          rf.relation = clamp(rf.relation - 10, -100, 100);
+          rf.threat = clamp(rf.threat + 5, 0, 100);
+        }
+      }
+      newChronicle.push({
+        id: `coalition_${nation.id}_${state.turn}`,
+        turn: state.turn,
+        kind: "milestone_diplomacy",
+        title: `${nation.name} \u906D\u8054\u519B\u53CD\u5236`,
+        desc: `${resisters} \u4E2A\u90BB\u56FD\u56E0\u5A01\u80C1\u8FC7\u5927\u8054\u5408\u62B5\u5236\uFF0C\u7A33\u5B9A -5\u3001\u5408\u6CD5\u6027 -3\u3002`,
+        actorId: nation.id
+      });
+    }
+  }
+  return { relationsFinal, nationsGovFinal, newChronicle };
 }
 
 // src/engine/events.ts
 function matchesTurnAndWar(trigger, turn, atWar2) {
   return (trigger.minTurn === void 0 || turn >= trigger.minTurn) && (trigger.maxTurn === void 0 || turn <= trigger.maxTurn) && !(trigger.atWar && !atWar2) && !(trigger.notAtWar && atWar2);
 }
-function meetsNationRequirements(trigger, nation, state, owned) {
-  if (trigger.isPlayerOnly && nation.id !== state.playerNationId) return false;
+function meetsNationRequirements(trigger, nation, state, owned, human = nation.id === state.playerNationId) {
+  if (trigger.isPlayerOnly && !human) return false;
   if (trigger.minGold !== void 0 && nation.resources.gold < trigger.minGold) return false;
   if (trigger.minStability !== void 0 && nation.government.stability < trigger.minStability) return false;
   if (trigger.maxStability !== void 0 && nation.government.stability > trigger.maxStability) return false;
@@ -7249,6 +7554,20 @@ function createEventAvailabilityIndex(state) {
   }
   return index;
 }
+function trimEventHistory(state, availability) {
+  const overflow = state.triggeredEvents.length - 1e3;
+  if (availability && overflow <= 0) return;
+  const index = availability ?? createEventAvailabilityIndex(state);
+  const end = availability ? overflow : state.triggeredEvents.length;
+  for (let i = 0; i < end; i++) {
+    const { nationId = state.playerNationId, eventId, turn } = state.triggeredEvents[i];
+    if (!EVENT_BY_ID[eventId]?.unique || !state.nations[nationId] || index.cooldownByNation.get(nationId)?.has(eventId)) continue;
+    const entry = { nationId, eventId, lastTriggeredTurn: turn };
+    state.eventCooldowns.push(entry);
+    indexCooldown(index, nationId, entry);
+  }
+  if (overflow > 0) state.triggeredEvents = state.triggeredEvents.slice(overflow);
+}
 function isEventAvailable(event, nation, state, availability = createEventAvailabilityIndex(state)) {
   return availableInHistory(event, state.turn, availability.cooldownByNation.get(nation.id), availability.triggeredByNation.get(nation.id));
 }
@@ -7270,12 +7589,12 @@ function eventPool(turn, atWar2) {
   }
   return atWar2 ? drawPools.war : drawPools.peace;
 }
-function rollEvents(nation, state, rng, maxTrigger = 2, availability = createEventAvailabilityIndex(state), owned = provincesOf(nation.id, state.provinces)) {
+function rollEvents(nation, state, rng, maxTrigger = 2, availability = createEventAvailabilityIndex(state), owned = provincesOf(nation.id, state.provinces), audience = nation.id === state.playerNationId ? "human" : "ai") {
   const candidates = [];
   const cooldowns = availability.cooldownByNation.get(nation.id);
   const triggered = availability.triggeredByNation.get(nation.id);
   for (const event of eventPool(state.turn, nation.atWar)) {
-    if (!meetsNationRequirements(event.trigger, nation, state, owned)) continue;
+    if (!meetsNationRequirements(event.trigger, nation, state, owned, audience === "human")) continue;
     if (availableInHistory(event, state.turn, cooldowns, triggered)) candidates.push(event);
   }
   const out = [];
@@ -7287,10 +7606,25 @@ function rollEvents(nation, state, rng, maxTrigger = 2, availability = createEve
   }
   return out;
 }
-function aiChooseOption(event, rng) {
-  const items = event.options.map((o, i) => ({ item: i, weight: o.aiWeight ?? 1 }));
-  const pick = weightedPick(rng, items);
-  return pick ?? 0;
+var priorities2 = {
+  markets: "gold",
+  harvest: "food",
+  scholars: "sciPt",
+  court: "legitimacy",
+  faith: "stability",
+  autonomy: "influence",
+  borders: "iron"
+};
+function aiChooseOption(event, rng, nation) {
+  const priority = nation && (nation.resources.food < 80 ? "food" : nation.resources.gold < 60 ? "gold" : priorities2[nationalInterest(nation)]);
+  const items = event.options.map(({ effects, aiWeight = 1 }, item) => {
+    const change = priority ? effects[priority] ?? 0 : 0;
+    const weight = aiWeight * (change > 0 ? 2 : change < 0 ? 0.5 : 1);
+    const affordable = !nation || (effects.gold ?? 0) >= -Math.max(nation.resources.gold, 0) && (effects.food ?? 0) >= -Math.max(nation.resources.food, 0);
+    return { item, weight, affordable };
+  });
+  const choices = items.filter((entry) => entry.affordable && entry.weight > 0);
+  return weightedPick(rng, choices.length ? choices : items) ?? 0;
 }
 function resolvePendingEventsForAI(nation, state, rng, maxChain = 8, availability) {
   const resolved = [];
@@ -7304,12 +7638,13 @@ function resolvePendingEventsForAI(nation, state, rng, maxChain = 8, availabilit
     seen.add(pending.eventId);
     const event = EVENT_BY_ID[pending.eventId];
     if (!event) continue;
-    const optionIndex = aiChooseOption(event, rng);
+    const optionIndex = aiChooseOption(event, rng, nation);
     const option2 = event.options[optionIndex];
     if (option2) applyEffect(nation, option2.effects, state, availability);
     recordEvent(state, nation.id, event.id, optionIndex, availability);
     resolved.push(event.id);
   }
+  if (state.pendingEventOptions?.nationId === nation.id) state.pendingEventOptions = null;
   state.pendingEvents = state.pendingEvents.filter((pending) => pending.nationId !== nation.id);
   return resolved;
 }
@@ -7423,16 +7758,29 @@ function findCooldown(state, nationId, eventId, index) {
   return index ? index.cooldownByNation.get(nationId)?.get(eventId)?.first : state.eventCooldowns.find((entry) => entry.eventId === eventId && recordBelongsToNation(entry, nationId, state));
 }
 function recordEventPure(state, nationId, eventId, optionIndex, index) {
-  const existing = findCooldown(state, nationId, eventId, index);
+  return eventRecord(state.turn, nationId, eventId, optionIndex, !findCooldown(state, nationId, eventId, index));
+}
+function eventRecord(turn, nationId, eventId, optionIndex, isNew) {
   return {
-    newTriggeredEntry: { nationId, eventId, turn: state.turn, optionIndex },
-    cooldownUpdate: { nationId, eventId, lastTriggeredTurn: state.turn, isNew: !existing }
+    newTriggeredEntry: { nationId, eventId, turn, optionIndex },
+    cooldownUpdate: { nationId, eventId, lastTriggeredTurn: turn, isNew }
   };
 }
 function applyRecordEventResult(state, result, index) {
+  const { nationId, eventId } = result.cooldownUpdate;
+  writeEventRecord(state, result, findCooldown(state, nationId, eventId, index), index);
+}
+function recordEventSnapshot(state, nationId, eventId, optionIndex) {
+  const position = state.eventCooldowns.findIndex((entry) => entry.eventId === eventId && recordBelongsToNation(entry, nationId, state));
+  const history = { triggeredEvents: state.triggeredEvents.slice(), eventCooldowns: state.eventCooldowns.slice() };
+  const existing = position < 0 ? void 0 : { ...state.eventCooldowns[position] };
+  if (existing) history.eventCooldowns[position] = existing;
+  writeEventRecord(history, eventRecord(state.turn, nationId, eventId, optionIndex, !existing), existing);
+  return history;
+}
+function writeEventRecord(state, result, existing, index) {
   state.triggeredEvents.push(result.newTriggeredEntry);
   const update = result.cooldownUpdate;
-  const existing = findCooldown(state, update.nationId, update.eventId, index);
   if (existing) {
     existing.nationId = update.nationId;
     existing.lastTriggeredTurn = update.lastTriggeredTurn;
@@ -7446,7 +7794,7 @@ function recordEvent(state, nationId, eventId, optionIndex, index) {
   applyRecordEventResult(state, recordEventPure(state, nationId, eventId, optionIndex, index), index);
 }
 
-// src/gameplay/warAssessment.ts
+// src/engine/warAssessment.ts
 function n(v) {
   return Math.round(v);
 }
@@ -7542,7 +7890,7 @@ function assessWar(state, attackerId, defenderId, targetProvinceId, diplomacy = 
   };
 }
 
-// src/gameplay/aiWarDecision.ts
+// src/engine/aiWarDecision.ts
 function n2(v) {
   return Math.round(v);
 }
@@ -7568,26 +7916,33 @@ function buildCandidate(state, attackerId, target, diplomacy) {
   const expansionBias = nation?.tendency.expansionist ?? 50;
   const militarism = nation?.tendency.militarism ?? 50;
   const commercePenalty = Math.max(0, (nation?.tendency.commerce ?? 50) - 55) * 0.25;
+  const focus = nationalProfile(nation).focus;
+  const rel = diplomacy.outgoing.get(target.ownerId);
+  const ties = bilateralMemory(state, attackerId, target.ownerId).score;
+  const bias = focus === "expansion" ? 5 : focus === "trade" && rel?.treaty === "trade" ? -8 : 0;
+  const dispute = focus === "expansion" && rel?.treaty === "none" ? clamp((-40 - rel.relation) / 10, 0, 5) : 0;
   const score = clamp(
-    assessment.readiness * 0.34 + assessment.winChance * 0.32 + (100 - assessment.diplomaticRisk) * 0.12 + (100 - assessment.exhaustionRisk) * 0.1 + expansionBias * 0.07 + militarism * 0.05 - commercePenalty
+    bias + dispute - clamp(ties / 4, -6, 8) + assessment.readiness * 0.34 + assessment.winChance * 0.32 + (100 - assessment.diplomaticRisk) * 0.12 + (100 - assessment.exhaustionRisk) * 0.1 + expansionBias * 0.07 + militarism * 0.05 - commercePenalty
   );
   const reasons = [
     `\u80DC\u7387 ${assessment.winChance}%\u3001\u5907\u6218\u5EA6 ${assessment.readiness}%\u3002`,
     relationLine(diplomacy.outgoing.get(target.ownerId))
   ];
+  if (bias < 0) reasons.push("\u5F00\u6218\u4F1A\u635F\u5931\u91CD\u8981\u5546\u8DEF\u3002");
+  if (ties >= 10) reasons.push("\u5BF9\u65B9\u66FE\u7ECF\u5B88\u4FE1\uFF0C\u5F00\u6218\u4EE3\u4EF7\u66F4\u9AD8\u3002");
   if (assessment.logisticsPressure > 60) reasons.push("\u540E\u52E4\u538B\u529B\u504F\u9AD8\uFF0C\u9700\u5148\u8C03\u5175\u6216\u8865\u7ED9\u3002");
   if (assessment.fiscalPressure > 60) reasons.push("\u8D22\u653F\u538B\u529B\u504F\u9AD8\uFF0C\u6218\u4E89\u53EF\u80FD\u62D6\u57AE\u56FD\u5E93\u3002");
   if (assessment.recommendation === "attack_now") reasons.push("\u6218\u4E89\u8BC4\u4F30\u5EFA\u8BAE\u53EF\u7ACB\u5373\u5F00\u6218\u3002");
   return { defenderId: target.ownerId, targetProvinceId: target.id, targetName: target.name, assessment, score: n2(score), reasons };
 }
-function decideAiWar(state, attackerId) {
+function decideAiWar(state, attackerId, owned) {
   const nation = state.nations[attackerId];
   if (!nation) return { attackerId, type: "avoid", label: "\u56FD\u5BB6\u7F3A\u5931", confidence: 0, alternatives: [], reasons: ["\u627E\u4E0D\u5230\u8BE5 AI \u56FD\u5BB6\u3002"] };
   if (nation.defeated) return { attackerId, type: "avoid", label: "\u5DF2\u6218\u8D25", confidence: 0, alternatives: [], reasons: ["\u6218\u8D25\u56FD\u5BB6\u4E0D\u4F1A\u4E3B\u52A8\u5F00\u6218\u3002"] };
   if (atWar(state, attackerId)) return { attackerId, type: "avoid", label: "\u5DF2\u6709\u6218\u4E89", confidence: 80, alternatives: [], reasons: ["\u5F53\u524D\u5DF2\u6709\u6218\u4E89\uFF0C\u907F\u514D\u591A\u7EBF\u4F5C\u6218\u3002"] };
   const diplomacy = warDiplomacy(state, attackerId);
-  const frontier = new Set(ownedProvinces(state, attackerId).flatMap((p) => p.adjacent));
-  const candidates = [...frontier].map((id) => state.provinces[id]).filter((p) => p && p.ownerId !== attackerId).map((p) => buildCandidate(state, attackerId, p, diplomacy)).filter((x) => !!x).sort((a, b) => b.score - a.score);
+  const frontier = new Set((owned ?? ownedProvinces(state, attackerId)).flatMap((p) => p.adjacent));
+  const candidates = [...frontier].map((id) => state.provinces[id]).filter((p) => p && p.ownerId !== attackerId).map((p) => buildCandidate(state, attackerId, p, diplomacy)).filter((x) => !!x).sort((a, b) => b.score - a.score || (a.targetProvinceId < b.targetProvinceId ? -1 : a.targetProvinceId > b.targetProvinceId ? 1 : 0));
   const best = candidates[0];
   if (!best) return { attackerId, type: "avoid", label: "\u65E0\u5408\u6CD5\u76EE\u6807", confidence: 75, alternatives: [], reasons: ["\u5468\u8FB9\u6CA1\u6709\u53EF\u653B\u51FB\u7684\u975E\u540C\u76DF/\u975E\u505C\u6218\u76EE\u6807\u3002"] };
   const aggression = (nation.tendency.expansionist + nation.tendency.militarism) / 2;
@@ -7625,15 +7980,15 @@ function decideAiWar(state, attackerId) {
   };
 }
 
-// src/gameplay/aiWarActionAdapter.ts
+// src/engine/aiWarActionAdapter.ts
 function weightFromConfidence(confidence) {
   if (confidence >= 85) return 18;
   if (confidence >= 75) return 14;
   if (confidence >= 66) return 11;
   return 0;
 }
-function buildAiWarActionPlan(state, attackerId) {
-  const decision = decideAiWar(state, attackerId);
+function buildAiWarActionPlan(state, attackerId, owned) {
+  const decision = decideAiWar(state, attackerId, owned);
   if (decision.type !== "declare" || !decision.candidate) {
     return {
       action: null,
@@ -7655,42 +8010,17 @@ function buildAiWarActionPlan(state, attackerId) {
     reasons: decision.reasons
   };
 }
-function mergeAiWarActionPlan(state, attackerId, actions) {
-  const plan = buildAiWarActionPlan(state, attackerId);
-  const nonWar = actions.filter((a) => a.actionId !== "declare_war");
-  const oldWar = actions.filter((a) => a.actionId === "declare_war");
-  if (!plan.action) {
-    return nonWar;
-  }
-  const bestOld = oldWar.slice().sort((a, b) => b.weight - a.weight)[0];
-  const merged = plan.action;
-  if (bestOld && bestOld.target === merged.target && bestOld.targetProvinceId === merged.targetProvinceId) {
-    return [...nonWar, { ...bestOld, weight: Math.max(bestOld.weight, merged.weight), reason: bestOld.reason ?? merged.reason }];
-  }
-  return [...nonWar, merged];
-}
 
 // src/engine/ai.ts
-function defaultAIWeights(tier) {
-  const base = { taxUp: 1, buildFarm: 1, suppress: 0.8, expandArmy: 0.8, alliance: 1, declareWar: 0.6, research: 1 };
-  if (tier === "S" || tier === "A") return { ...base, expandArmy: 1.2, declareWar: 0.9, research: 1.2 };
-  if (tier === "D") return { ...base, taxUp: 0.6, buildFarm: 0.5, expandArmy: 0.4, declareWar: 0.3, alliance: 1.5 };
-  return base;
-}
 function armySize(nation) {
   return nation ? nation.army.reduce((s, a) => s + a.size, 0) : 0;
 }
-function isAttackableProvince(nation, state, provinceId, owned) {
+function isAttackableProvince(nation, state, provinceId) {
   const target = state.provinces[provinceId];
   if (!target || target.ownerId === nation.id) return null;
   if (warDeclarationBlocker(state, nation.id, target.ownerId)) return null;
-  const ownFront = (owned ?? provincesOf(nation.id, state.provinces)).some((p) => p.adjacent.includes(target.id));
+  const ownFront = provincesOf(nation.id, state.provinces).some((p) => p.adjacent.includes(target.id));
   return ownFront ? target : null;
-}
-function hasMilitaryEdge(nation, defender, ratio = 1.5) {
-  const myMil = armySize(nation);
-  const theirMil = armySize(defender);
-  return myMil > Math.max(1, theirMil) * ratio;
 }
 function scoreBorderProvince(nation, state, province) {
   const defender = state.nations[province.ownerId];
@@ -7700,65 +8030,54 @@ function scoreBorderProvince(nation, state, province) {
   const weakness = Math.max(0, armySize(nation) - armySize(defender)) / Math.max(80, armySize(defender) + 1) * 12;
   return richness + hostility + weakness;
 }
-function chooseExpansionOpportunity(nation, state, w, provs) {
-  const memory = state.aiMemory?.[nation.id];
-  const preferred = [
-    { id: memory?.territory?.revengeProvinceId, reason: "revenge", baseWeight: 11 },
-    { id: memory?.territory?.desiredProvinceId, reason: "desired", baseWeight: 10 }
-  ];
-  for (const item of preferred) {
-    if (!item.id) continue;
-    const target = isAttackableProvince(nation, state, item.id, provs);
-    if (!target) continue;
-    if (!hasMilitaryEdge(nation, state.nations[target.ownerId], item.reason === "revenge" ? 1.2 : 1.35)) continue;
-    const pressure = memory?.territory?.pressure ?? 0;
-    return { actionId: "declare_war", weight: (item.baseWeight + pressure / 18) * w.declareWar, target: target.ownerId, targetProvinceId: target.id, reason: item.reason };
+function expansionPlan(nation, state, weight, provs) {
+  const { action } = buildAiWarActionPlan(state, nation.id, provs);
+  if (!action) return null;
+  const territory = state.aiMemory?.[nation.id]?.territory;
+  const target = action.targetProvinceId;
+  const revenge = target === territory?.revengeProvinceId;
+  const desired = target === territory?.desiredProvinceId;
+  const ratio = revenge ? 1.2 : desired ? 1.35 : 1.5;
+  if (armySize(nation) > Math.max(1, armySize(state.nations[action.target])) * ratio) {
+    const priority = revenge || desired ? (revenge ? 11 : 10) + (territory?.pressure ?? 0) / 18 : 6 + Math.min(8, scoreBorderProvince(nation, state, state.provinces[target]) / 18);
+    action.weight = Math.max(action.weight, priority * weight);
+    if (revenge || desired) action.reason = revenge ? "revenge" : "desired";
   }
-  let best = null;
-  for (const p of provs) {
-    for (const adjId of p.adjacent) {
-      const adj = isAttackableProvince(nation, state, adjId, provs);
-      if (!adj) continue;
-      const defender = state.nations[adj.ownerId];
-      if (!hasMilitaryEdge(nation, defender, 1.5)) continue;
-      const score = scoreBorderProvince(nation, state, adj);
-      if (!best || score > best.score) best = { province: adj, score };
-    }
-  }
-  if (!best) return null;
-  return { actionId: "declare_war", weight: (6 + Math.min(8, best.score / 18)) * w.declareWar, target: best.province.ownerId, targetProvinceId: best.province.id, reason: "weak_neighbor" };
+  return action;
 }
-function planAITurn(nation, state, rng, foodReserve = nation.resources.food) {
+function planAITurn(nation, state, rng, foodReserve = nation.resources.food, provs = provincesOf(nation.id, state.provinces), outgoing = state.relations) {
   void rng;
   const actions = [];
-  const provs = provincesOf(nation.id, state.provinces);
   if (provs.length === 0) return [];
   const def = NATIONS.find((n3) => n3.id === nation.id);
-  const w = def ? def.aiWeights : defaultAIWeights(nation.tier);
+  const w = def && !def.isPlayer ? def.aiWeights : defaultAIWeights(nation.tier);
   const lowGold = nation.resources.gold < 100;
-  const lowFood = foodReserve < provs.reduce((s, p) => s + p.population, 0) * 0.3;
+  const population = provs.reduce((s, p) => s + p.population, 0);
+  const lowFood = foodReserve < population * 0.3;
+  const emergency = foodReserve < population * 0.2;
   const lowStab = nation.government.stability < 40;
   const hasRebellionRisk = provs.some((p) => p.rebellionRisk > 50);
   const atWar2 = nation.atWar;
   const lowTech = nation.tech.agri < 3 || nation.tech.mil < 3 || nation.tech.admin < 3 || nation.tech.culture < 3;
-  if (lowGold) actions.push({ actionId: "tax_up", weight: 10 * w.taxUp });
+  if (lowGold && nation.taxRate < 0.5) actions.push({ actionId: "tax_up", weight: 10 * w.taxUp });
+  else if (!lowGold && emergency && nation.taxRate > 0.1) actions.push({ actionId: "tax_down", weight: 1 });
   const farm = BUILDINGS.farm;
   const farmTarget = lowFood && canAfford(nation, farm.costGold, farm.costWood, farm.costIron) ? leastFarmProvince(provs) : void 0;
-  if (farmTarget) actions.push({ actionId: "build_farm", weight: 12 * w.buildFarm, target: farmTarget });
+  if (farmTarget) actions.push({ actionId: "build_farm", weight: emergency ? 99 : 12 * w.buildFarm, target: farmTarget });
   if (hasRebellionRisk) actions.push({ actionId: "suppress", weight: 8 * w.suppress, target: provs.find((p) => p.rebellionRisk > 50)?.id });
   if (lowStab) actions.push({ actionId: "appease", weight: 6 });
   if (lowTech && !nation.tech.researchProgress) actions.push({ actionId: "research", weight: 8 * w.research });
   if (!atWar2) {
-    const expansion = chooseExpansionOpportunity(nation, state, w, provs);
+    const expansion = expansionPlan(nation, state, w.declareWar, provs);
     if (expansion) actions.push(expansion);
-    for (const r of state.relations) {
-      if (r.from === nation.id && r.relation < 30 && r.treaty === "none") {
-        actions.push({ actionId: "improve_relation", weight: 4 * w.alliance, target: r.to });
-        break;
-      }
+    const partners = diplomaticCandidates(nation, state, outgoing).filter((row) => row.id !== expansion?.target);
+    const trade = nation.resources.influence >= 10 ? partners.find((row) => row.trade) : void 0;
+    const profile2 = nationalProfile(nation);
+    if (trade) actions.push({ actionId: "establish_trade", weight: (profile2.focus === "trade" ? 17 : 11) * w.alliance, target: trade.id });
+    const envoy = partners.find((row) => !row.trade);
+    if (envoy && nation.resources.influence >= (trade ? 30 : 20)) {
+      actions.push({ actionId: "improve_relation", weight: 4 * w.alliance, target: envoy.id });
     }
-    const tradeTarget = nation.resources.influence >= 10 && state.relations.find((r) => r.from === nation.id && r.treaty === "none" && r.relation >= -10 && aiTradePair(state, nation, r.to));
-    if (tradeTarget) actions.push({ actionId: "establish_trade", weight: 15 * w.alliance, target: tradeTarget.to });
   } else {
     if (nation.warExhaustion > 50) actions.push({ actionId: "make_peace", weight: 8 });
     for (const w2 of state.wars) {
@@ -7776,20 +8095,11 @@ function planAITurn(nation, state, rng, foodReserve = nation.resources.food) {
     actions.push({ actionId: "recruit", weight: 8 * w.expandArmy, target: nation.capital });
   }
   if (nation.government.stability > 50 && nation.resources.gold > 200 && nation.activePolicies.length < 2) actions.push({ actionId: "enact_policy", weight: 5 * (w.research ?? 1) });
-  const planned = !atWar2 ? mergeAiWarActionPlan(state, nation.id, actions) : actions;
-  planned.sort((a, b) => b.weight - a.weight);
-  const foodConsume = provs.reduce((s, p) => s + p.population, 0) * 0.1;
-  if (foodReserve < foodConsume * 2) {
-    const existingFarm = planned.findIndex((action) => action.actionId === "build_farm");
-    if (existingFarm >= 0) planned.splice(existingFarm, 1);
-    if (farmTarget) planned.unshift({ actionId: "build_farm", weight: 99, target: farmTarget });
-    if (nation.taxRate > 0.1) planned.push({ actionId: "tax_down", weight: 50 });
-  }
-  return planned.slice(0, 3);
+  actions.sort((a, b) => b.weight - a.weight);
+  return actions.slice(0, 3);
 }
-function leastFarmProvince(provs) {
+function leastFarmProvince(provs, fewest = BUILDINGS.farm.maxPerProvince) {
   let best;
-  let fewest = BUILDINGS.farm.maxPerProvince;
   for (const p of provs) {
     const count = p.buildings.filter((b) => b.defId === "farm").length;
     if (count < fewest) {
@@ -7817,20 +8127,37 @@ function moveCapitalArmyToFront(nation, state, targetProvinceId) {
   if (!capitalArmy || frontProv.id === capitalArmy.location) return;
   relocateArmy(state, nation, capitalArmy, frontProv.id);
 }
-function aiTradePair(state, nation, target) {
-  const partner = state.nations[target];
-  if (!partner || partner.defeated || target === nation.id) return null;
-  const pair = relationPair(state, nation.id, target);
-  return pair?.every((r) => r.treaty === "none" && r.relation >= -10) ? pair : null;
+function tradeProspect(state, nation, partner, rel, reverse) {
+  if (rel.treaty !== "none" || reverse.treaty !== "none") return;
+  const gap = tradeRelationFloor(state, nation.id, partner.id) - Math.min(rel.relation, reverse.relation);
+  if (gap > 5) return;
+  const own = bilateralMemory(state, nation.id, partner.id).score;
+  if (treatyGap(nation, own)) return;
+  const other = bilateralMemory(state, partner.id, nation.id).score;
+  const grievance = treatyGap(partner, other);
+  if (grievance <= 7) return { trade: gap <= 0 && !grievance, own, other };
+}
+function diplomaticCandidates(nation, state, outgoing) {
+  const candidates = [];
+  for (const rel of outgoing) {
+    if (rel.from !== nation.id || rel.treaty !== "none" || rel.to === nation.id) continue;
+    const partner = state.nations[rel.to];
+    if (!partner || partner.defeated) continue;
+    const reverse = getRelationObj(partner.id, nation.id, state);
+    const prospect = reverse && tradeProspect(state, nation, partner, rel, reverse);
+    if (!reverse || !prospect) continue;
+    const score = partnerScore(state, nation, partner, rel, prospect.own) * 2 + partnerScore(state, partner, nation, reverse, prospect.other);
+    candidates.push({ id: partner.id, score, trade: prospect.trade });
+  }
+  return candidates.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 function signAITrade(state, nation, target, cost) {
-  const pair = aiTradePair(state, nation, target);
-  if (!pair || nation.resources.influence < cost) return;
+  const partner = state.nations[target];
+  if (!partner || partner.defeated || target === nation.id || nation.resources.influence < cost) return;
+  const pair = relationPair(state, nation.id, target);
+  if (!pair || !tradeProspect(state, nation, partner, ...pair)?.trade) return;
   nation.resources.influence -= cost;
-  for (const r of pair) {
-    r.treaty = "trade";
-    r.tradeDep = Math.max(r.tradeDep, 20);
-  }
+  establishTrade(pair);
 }
 function executeAIAction(nation, action, state) {
   switch (action.actionId) {
@@ -7851,7 +8178,8 @@ function executeAIAction(nation, action, state) {
     }
     case "research": {
       const branches = ["agri", "mil", "admin", "culture"];
-      const minBranch = branches.reduce((min, b) => nation.tech[b] < nation.tech[min] ? b : min, "agri");
+      const preferred = nationalProfile(nation).research;
+      const minBranch = branches.reduce((min, b) => nation.tech[b] < nation.tech[min] ? b : min, preferred);
       startResearch(nation, `${minBranch}_lv${nation.tech[minBranch] + 1}`);
       break;
     }
@@ -7875,9 +8203,14 @@ function executeAIAction(nation, action, state) {
     case "improve_relation": {
       if (!action.target) break;
       const pair = relationPair(state, nation.id, action.target);
-      if (nation.resources.influence >= 20 && pair?.every((r) => r.treaty === "none") && !state.nations[action.target]?.defeated) {
+      const partner = state.nations[action.target];
+      if (partner && !partner.defeated && partner !== nation && nation.resources.influence >= 20 && pair?.every((r) => r.treaty === "none")) {
         nation.resources.influence -= 20;
-        for (const r of pair) r.relation = clamp(r.relation + 5, -100, 100);
+        for (const r of pair) {
+          r.relation = clamp(r.relation + 5, -100, 100);
+          r.trust = clamp(r.trust + 4);
+        }
+        recordDiplomaticIncident(state, action.target, nation.id, "envoy", 7, "\u6D3E\u9063\u4F7F\u8282\u5E76\u5151\u73B0\u4E86\u6539\u5584\u5173\u7CFB\u7684\u627F\u8BFA");
       }
       break;
     }
@@ -7905,75 +8238,86 @@ function executeAIAction(nation, action, state) {
       break;
     case "enact_policy": {
       const aiPolicyIds = /* @__PURE__ */ new Set(["census", "merchant_guild", "military_reform", "infrastructure_plan", "education_reform", "welfare"]);
+      const preferred = nationalProfile(nation).policy;
+      aiPolicyIds.add(preferred);
       const avail = POLICIES.filter((policy) => aiPolicyIds.has(policy.id) && canEnactPolicy(nation, policy.id).ok);
       if (avail.length > 0) {
-        const prng = mulberry32(state.seed ^ 6155982 ^ state.turn * 31 ^ nation.id.length * 7);
-        const pick = avail[Math.floor(prng() * avail.length)];
+        const prng = mulberry32(state.seed ^ 6155982 ^ state.turn * 31 ^ stableHash(nation.id));
+        const pick = avail.find((policy) => policy.id === preferred) ?? avail[Math.floor(prng() * avail.length)];
         enactPolicy(nation, pick.id, state);
       }
       break;
     }
   }
 }
-function processAITurnFull(nation, state, rng, foodReserve = nation.resources.food) {
-  const actions = planAITurn(nation, state, rng, foodReserve);
+function processAITurnFull(nation, state, rng, foodReserve = nation.resources.food, owned, outgoing = state.relations) {
+  const actions = planAITurn(nation, state, rng, foodReserve, owned, outgoing);
   for (const a of actions) executeAIAction(nation, a, state);
 }
-function processAITurnLite(nation, state, rng) {
+function processAITurnLite(nation, state, rng, owned, outgoing = state.relations) {
   if (nation.taxRate > 0.2) nation.taxRate = clamp(nation.taxRate - 0.01, 0, 0.5);
   if (nation.taxRate < 0.1) nation.taxRate = clamp(nation.taxRate + 0.01, 0, 0.5);
   if (state.turn % 5 === 0 && nation.resources.gold >= 50) {
-    const provs = provincesOf(nation.id, state.provinces);
+    const provs = owned ?? provincesOf(nation.id, state.provinces);
     if (provs.length > 0) {
       const p = provs[Math.floor(rng() * provs.length)];
-      const bType = rng() > 0.5 ? "farm" : "market";
+      const focus = nationalProfile(nation);
+      const farmChance = focus.research === "agri" ? 0.75 : focus.focus === "trade" ? 0.25 : 0.5;
+      const bType = rng() < farmChance ? "farm" : "market";
       buildAIImprovement(state, nation, p, bType);
     }
   }
   if (state.turn % 2 === 0 && nation.resources.influence >= 5) {
-    const partner = state.relations.find((r) => r.from === nation.id && r.relation > 0 && r.treaty === "none" && aiTradePair(state, nation, r.to));
-    if (partner) signAITrade(state, nation, partner.to, 5);
-  }
-}
-function processAITurnStatic(nation, state, foodReserve = nation.resources.food) {
-  if (nation.government.stability < 45) nation.government.stability += 0.5;
-  if (nation.government.stability > 55) nation.government.stability -= 0.5;
-  const provs = provincesOf(nation.id, state.provinces);
-  if (provs.length > 0) {
-    const foodConsume = provs.reduce((s, p) => s + p.population, 0) * 0.1;
-    if (foodReserve < foodConsume * 2) {
-      const target = provs.slice().sort((a, b) => {
-        const af = a.buildings.filter((x) => x.defId === "farm").length;
-        const bf = b.buildings.filter((x) => x.defId === "farm").length;
-        return af - bf;
-      })[0];
-      if (target && target.buildings.filter((x) => x.defId === "farm").length < 3) target.buildings.push({ id: allocateEntityId(state, "building"), defId: "farm", provinceId: target.id, level: 1 });
+    const candidates = diplomaticCandidates(nation, state, outgoing);
+    const partner = candidates.find((row) => row.trade);
+    if (partner) signAITrade(state, nation, partner.id, 5);
+    else if (!nation.atWar && candidates.length && nation.resources.influence >= 20) {
+      executeAIAction(nation, { actionId: "improve_relation", target: candidates[0].id, weight: 1 }, state);
     }
   }
 }
-function buildPlayerNeighborSet(state) {
-  const playerId2 = state.playerNationId || PLAYER_ID;
-  const playerProvs = provincesOf(playerId2, state.provinces);
+function ensureSubsistence(state, owned, foodReserve) {
+  if (foodReserve >= owned.reduce((s, p) => s + p.population, 0) * 0.2) return;
+  const id = leastFarmProvince(owned, 3);
+  if (id) state.provinces[id].buildings.push({ id: allocateEntityId(state, "building"), defId: "farm", provinceId: id, level: 1 });
+}
+function processAITurnStatic(nation, state, foodReserve = nation.resources.food, owned = provincesOf(nation.id, state.provinces)) {
+  if (nation.government.stability < 45) nation.government.stability += 0.5;
+  if (nation.government.stability > 55) nation.government.stability -= 0.5;
+  ensureSubsistence(state, owned, foodReserve);
+}
+function humanNeighbors(state, humans) {
   const neighbors = /* @__PURE__ */ new Set();
-  for (const p of playerProvs) {
-    for (const adj of p.adjacent) {
-      const adjProv = state.provinces[adj];
-      if (adjProv && adjProv.ownerId !== playerId2) neighbors.add(adjProv.ownerId);
+  if (!humans.size) return neighbors;
+  for (const province of Object.values(state.provinces)) {
+    if (!humans.has(province.ownerId)) continue;
+    for (const id of province.adjacent) {
+      const owner = state.provinces[id]?.ownerId;
+      if (owner && !humans.has(owner)) neighbors.add(owner);
     }
   }
   return neighbors;
 }
-function processAITurn(state, excludedNationIds = /* @__PURE__ */ new Set(), openingNations = state.nations) {
+function processAITurn(state, humanNationIds = /* @__PURE__ */ new Set([state.playerNationId]), openingNations = state.nations) {
   const rng = mulberry32(state.seed ^ 25214903917);
-  const playerNeighbors = buildPlayerNeighborSet(state);
+  const playerNeighbors = humanNeighbors(state, humanNationIds);
+  const groupProvinces = () => groupByNation(Object.values(state.provinces), (p) => p.ownerId);
+  const relations = groupByNation(state.relations, (r) => r.from);
+  let byOwner = groupProvinces();
   for (const nation of Object.values(state.nations)) {
-    if (nation.isPlayer || excludedNationIds.has(nation.id)) continue;
+    if (humanNationIds.has(nation.id)) continue;
     if (nation.defeated) continue;
     const foodReserve = Math.min(nation.resources.food, openingNations[nation.id]?.resources.food ?? nation.resources.food);
     const tier = nation.tier;
-    if (tier === "S" || tier === "A" || playerNeighbors.has(nation.id)) processAITurnFull(nation, state, rng, foodReserve);
-    else if (tier === "B" || tier === "C") processAITurnLite(nation, state, rng);
-    else if (state.turn % 10 === 0) processAITurnStatic(nation, state, foodReserve);
+    const owned = byOwner.get(nation.id) ?? [];
+    const outgoing = relations.get(nation.id) ?? [];
+    if (tier === "S" || tier === "A" || playerNeighbors.has(nation.id)) {
+      const wars = state.wars.length;
+      processAITurnFull(nation, state, rng, foodReserve, owned, outgoing);
+      if (state.wars.length < wars) byOwner = groupProvinces();
+    } else if (tier === "B" || tier === "C") processAITurnLite(nation, state, rng, owned, outgoing);
+    else if (state.turn % 10 === 0) processAITurnStatic(nation, state, foodReserve, owned);
+    else ensureSubsistence(state, owned, foodReserve);
   }
   return state;
 }
@@ -8037,57 +8381,60 @@ function ageRulersPure(nation, rng) {
   };
 }
 
-// src/gameplay/strategyFocus.ts
-function playerId(state) {
-  if (state.playerNationId && state.nations[state.playerNationId]) return state.playerNationId;
-  return Object.values(state.nations).find((n3) => n3.isPlayer && !n3.defeated)?.id ?? Object.keys(state.nations)[0];
-}
-function provincesOf2(state, nationId, index) {
-  return index?.provincesByOwner.get(nationId) ?? Object.values(state.provinces).filter((p) => p.ownerId === nationId);
-}
-function applyPlayerFocus(state, focus, pid = playerId(state)) {
+// src/engine/playerFocus.ts
+function applyPlayerFocus(state, focus, pid = state.playerNationId) {
   const player = state.nations[pid];
   if (!player) return { state, note: "" };
-  const next = { ...state, nations: { ...state.nations, [pid]: { ...player, resources: { ...player.resources }, government: { ...player.government }, army: player.army.map((a) => ({ ...a })) } }, provinces: { ...state.provinces }, relations: focus === "diplomacy" ? state.relations.map((r) => r.from === pid || r.to === pid ? { ...r } : r) : state.relations };
-  if (pid === next.playerNationId) next.strategyFocus = focus;
-  const p = next.nations[pid];
-  const provs = provincesOf2(next, pid);
-  const scale = Math.max(1, Math.min(12, provs.length));
+  const p = { ...player, resources: { ...player.resources }, government: { ...player.government } };
+  const next = { ...state, nations: { ...state.nations, [pid]: p } };
+  if (pid === state.playerNationId) next.strategyFocus = focus;
+  const finish = (note) => ({ state: next, note });
   if (focus === "balance") {
     p.resources.adminPt += 1;
-    return { state: next, note: "\u5747\u8861\u56FD\u7B56\uFF1A\u884C\u653F\u70B9 +1" };
+    return finish("\u5747\u8861\u56FD\u7B56\uFF1A\u884C\u653F\u70B9 +1");
   }
-  if (focus === "stability") {
-    p.government.stability = clamp(p.government.stability + 1);
-    p.resources.gold -= Math.max(4, Math.round(scale * 1.5));
-    for (const prov of provs) next.provinces[prov.id] = { ...prov, unrest: clamp(prov.unrest - 1), rebellionRisk: clamp(prov.rebellionRisk - 1) };
-    return { state: next, note: "\u5B89\u6C11\u56FD\u7B56\uFF1A\u5B89\u5B9A +1\uFF0C\u5730\u65B9\u4E0D\u6EE1\u4E0B\u964D" };
-  }
-  if (focus === "prosperity") {
-    p.resources.gold += Math.round(6 + scale * 3);
-    p.resources.food += Math.round(8 + scale * 4);
+  if (focus === "stability" || focus === "prosperity") {
+    const owned = provincesOf(pid, state.provinces);
+    const scale = clamp(owned.length, 1, 12);
+    if (focus === "stability") {
+      p.government.stability = clamp(p.government.stability + 1);
+      p.resources.gold -= Math.max(4, Math.round(scale * 1.5));
+      next.provinces = { ...state.provinces };
+      for (const prov of owned) {
+        next.provinces[prov.id] = { ...prov, unrest: clamp(prov.unrest - 1), rebellionRisk: clamp(prov.rebellionRisk - 1) };
+      }
+      return finish("\u5B89\u6C11\u56FD\u7B56\uFF1A\u5B89\u5B9A +1\uFF0C\u5730\u65B9\u4E0D\u6EE1\u4E0B\u964D");
+    }
+    p.resources.gold += 6 + scale * 3;
+    p.resources.food += 8 + scale * 4;
     p.government.corruption = clamp(p.government.corruption + 0.5);
-    return { state: next, note: "\u5BCC\u56FD\u56FD\u7B56\uFF1A\u56FD\u5E93\u4E0E\u7CAE\u50A8\u589E\u957F\uFF0C\u8150\u8D25\u7565\u5347" };
+    return finish("\u5BCC\u56FD\u56FD\u7B56\uFF1A\u56FD\u5E93\u4E0E\u7CAE\u50A8\u589E\u957F\uFF0C\u8150\u8D25\u7565\u5347");
   }
   if (focus === "military") {
     p.resources.supply += 8;
     p.warExhaustion = clamp(p.warExhaustion + 0.5);
-    p.army = p.army.map((a) => ({ ...a, morale: clamp(a.morale + 1), training: clamp(a.training + 1), supply: clamp(a.supply + 2) }));
-    return { state: next, note: "\u5F3A\u519B\u56FD\u7B56\uFF1A\u8865\u7ED9\u589E\u957F\uFF0C\u519B\u961F\u58EB\u6C14\u4E0E\u8BAD\u7EC3\u63D0\u5347" };
+    p.army = p.army.map((a) => ({
+      ...a,
+      morale: clamp(a.morale + 1),
+      training: clamp(a.training + 1),
+      supply: clamp(a.supply + 2)
+    }));
+    return finish("\u5F3A\u519B\u56FD\u7B56\uFF1A\u8865\u7ED9\u589E\u957F\uFF0C\u519B\u961F\u58EB\u6C14\u4E0E\u8BAD\u7EC3\u63D0\u5347");
   }
   if (focus === "diplomacy") {
     p.resources.influence += 4;
-    for (const r of next.relations) if (r.from === pid || r.to === pid) {
-      r.relation = clamp(r.relation + 1, -100, 100);
-      r.trust = clamp(r.trust + 0.5, 0, 100);
-      r.threat = clamp(r.threat - 0.5, 0, 100);
-    }
-    return { state: next, note: "\u7766\u90BB\u56FD\u7B56\uFF1A\u5F71\u54CD\u529B\u589E\u52A0\uFF0C\u5468\u8FB9\u5173\u7CFB\u7565\u6709\u6539\u5584" };
+    next.relations = state.relations.map((r) => r.from === pid || r.to === pid ? {
+      ...r,
+      relation: clamp(r.relation + 1, -100, 100),
+      trust: clamp(r.trust + 0.5),
+      threat: clamp(r.threat - 0.5)
+    } : r);
+    return finish("\u7766\u90BB\u56FD\u7B56\uFF1A\u5F71\u54CD\u529B\u589E\u52A0\uFF0C\u5468\u8FB9\u5173\u7CFB\u7565\u6709\u6539\u5584");
   }
   p.resources.sciPt += 4;
   p.resources.adminPt += 1;
   p.government.stability = clamp(p.government.stability - 1);
-  return { state: next, note: "\u6539\u9769\u56FD\u7B56\uFF1A\u79D1\u7814\u4E0E\u884C\u653F\u589E\u957F\uFF0C\u77ED\u671F\u5B89\u5B9A\u627F\u538B" };
+  return finish("\u6539\u9769\u56FD\u7B56\uFF1A\u79D1\u7814\u4E0E\u884C\u653F\u589E\u957F\uFF0C\u77ED\u671F\u5B89\u5B9A\u627F\u538B");
 }
 
 // src/engine/aiTurnPhase.ts
@@ -8095,38 +8442,13 @@ function refreshActiveCharacters(nation) {
   const activated = activateTendency(nation.tendency);
   nation.activeCharacterBonuses = activated.filter((id) => id !== "balanced" && NATIONAL_CHARACTERS[id]);
 }
-function groupByNation(items, nationId) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const item of items) {
-    const id = nationId(item);
-    const group = groups.get(id);
-    if (group) group.push(item);
-    else groups.set(id, [item]);
-  }
-  return groups;
-}
-function settleAIDomesticAffairs(state, rulers) {
-  const provincesByOwner = groupByNation(Object.values(state.provinces), (p) => p.ownerId);
-  const relationsBySource = groupByNation(state.relations, (r) => r.from);
-  for (const [id, provinces] of provincesByOwner) {
-    const nation = state.nations[id];
-    if (!nation || nation.defeated || rulers.has(id)) continue;
-    const economy = settleEconomy(nation, state, provinces, relationsBySource.get(nation.id) ?? []);
-    for (const province of provinces) if (province.priorAgriBase !== void 0) delete province.priorAgriBase;
-    settlePopulation(nation, provinces, economy.grain.shortageExpected, true, nation.atWar, false);
-    settlePolitics(nation, state, provinces);
-    lawPerTurnEffects(nation, provinces);
-    settleTechnology(nation, state);
-    settleCultureReligion(nation, state, provinces);
-  }
-}
-function runAITurnPhase(state, playerId2, rng, options = {}) {
-  const humanNationIds = options.humanNationIds ?? /* @__PURE__ */ new Set();
+function runAITurnPhase(state, rng, options) {
+  const humanNationIds = options.humanNationIds;
   processAITurn(state, humanNationIds, options.openingNations);
   const eventAvailability = options.eventAvailability ?? createEventAvailabilityIndex(state);
   const provincesByOwner = groupByNation(Object.values(state.provinces), (p) => p.ownerId);
   for (const nation of Object.values(state.nations)) {
-    if (nation.id === playerId2 || nation.isPlayer || nation.defeated) continue;
+    if (nation.defeated) continue;
     if (humanNationIds.has(nation.id)) {
       refreshActiveCharacters(nation);
       continue;
@@ -8134,10 +8456,11 @@ function runAITurnPhase(state, playerId2, rng, options = {}) {
     const provinces = provincesByOwner.get(nation.id);
     if (!provinces?.length) continue;
     nation.resources.influence = Math.min(nation.resources.influence + 3, 100);
-    for (const eventId of rollEvents(nation, state, rng, 1, eventAvailability, provinces)) {
+    const draws = state.pendingEvents.some((entry) => entry.nationId === nation.id) ? [] : rollEvents(nation, state, rng, 1, eventAvailability, provinces, "ai");
+    for (const eventId of draws) {
       const event = EVENT_BY_ID[eventId];
       if (!event) continue;
-      const optionIndex = aiChooseOption(event, rng);
+      const optionIndex = aiChooseOption(event, rng, nation);
       const option2 = event.options[optionIndex];
       if (option2) applyEffect(nation, option2.effects, state, eventAvailability);
       recordEvent(state, nation.id, eventId, optionIndex, eventAvailability);
@@ -8150,53 +8473,54 @@ function runAITurnPhase(state, playerId2, rng, options = {}) {
     }
     refreshActiveCharacters(nation);
   }
-  const player = state.nations[playerId2];
-  if (player) refreshActiveCharacters(player);
+  for (const nation of Object.values(state.nations)) {
+    if (!nation.defeated && nation.govTransitionTurns && nation.govTransitionTurns > 0) nation.govTransitionTurns--;
+  }
 }
 
 // src/engine/turnConsequences.ts
-function resolveFailuresAndRebellions(state, playerId2, startingCapital = state.nations[playerId2]?.capital) {
-  if (state.victory.type) return;
-  const player = state.nations[playerId2];
-  if (!player) return;
-  const provinces = provincesOf(playerId2, state.provinces);
+function atRebellionThreshold(province) {
+  const suppression = Math.min(60, Math.floor(province.garrison / 50) * 20);
+  return province.terrain !== "ocean" && province.rebellionRisk - suppression >= 100;
+}
+function resolveFailuresAndRebellions(state, playerId, startingCapital = state.nations[playerId]?.capital) {
+  if (state.victory.type) return [];
+  const player = state.nations[playerId];
+  if (!player) return [];
+  const provinces = provincesOf(playerId, state.provinces);
   if (player.resources.gold <= 0) {
     state.bankruptTurns += 1;
     if (state.bankruptTurns >= 3) {
       state.victory.type = "fail_bankrupt";
-      return;
+      return [];
     }
   } else state.bankruptTurns = 0;
   if (player.government.stability <= 10) {
     state.lowStabilityTurns += 1;
     if (state.lowStabilityTurns >= 3) {
       state.victory.type = "fail_collapse";
-      return;
+      return [];
     }
   } else state.lowStabilityTurns = 0;
-  if (startingCapital && state.provinces[startingCapital]?.ownerId !== playerId2) {
+  if (startingCapital && state.provinces[startingCapital]?.ownerId !== playerId) {
     state.victory.type = "fail_capital_lost";
-    return;
+    return [];
   }
   if (player.government.legitimacy <= 0) {
     state.victory.type = "fail_legitimacy";
-    return;
+    return [];
   }
-  const rebelProvinces = provinces.filter((province) => {
-    if (province.terrain === "ocean" || province.rebellionRisk < 100) return false;
-    const suppression = Math.min(60, Math.floor(province.garrison / 50) * 20);
-    return province.rebellionRisk - suppression >= 100;
-  });
+  const rebelProvinces = provinces.filter(atRebellionThreshold);
   if (rebelProvinces.length >= 5) {
     state.victory.type = "fail_split";
-    return;
+    return [];
   }
   const rebellionRng = mulberry32(state.seed ^ state.turn * 7919);
   const newRebels = [];
   for (const province of rebelProvinces) {
     const originalId = `rebel_${province.id}`;
     const previous = state.nations[originalId];
-    const rebelId = previous && (previous.defeated || previous.rebelOf !== playerId2) ? allocateEntityId(state, "rebel") : originalId;
+    const rebelId = previous && (previous.defeated || previous.rebelOf !== playerId) ? allocateEntityId(state, "rebel") : originalId;
     newRebels.push(rebelId);
     if (!state.nations[rebelId]) {
       state.nations[rebelId] = {
@@ -8224,7 +8548,7 @@ function resolveFailuresAndRebellions(state, playerId2, startingCapital = state.
         atWar: false,
         defeated: false,
         rebellionDecay: 6,
-        rebelOf: playerId2
+        rebelOf: playerId
       };
     }
     province.assimilation = 30;
@@ -8240,21 +8564,21 @@ function resolveFailuresAndRebellions(state, playerId2, startingCapital = state.
       kind: "milestone_rebellion",
       title: `${province.name} \u8131\u79BB\u72EC\u7ACB`,
       desc: `${province.name} \u53DB\u4E71\u6210\u529F\uFF0C\u8131\u79BB ${player.name}\u30025 \u5E74\u5185\u672A\u9547\u538B\u5C06\u81EA\u52A8\u5F52\u987A\u3002`,
-      actorId: playerId2
+      actorId: playerId
     });
     for (const adjacentId of province.adjacent) {
       const adjacent = state.provinces[adjacentId];
-      if (!adjacent || adjacent.ownerId !== playerId2 || adjacent.culture !== province.culture || adjacent.rebellionRisk < 60) continue;
+      if (!adjacent || adjacent.ownerId !== playerId || adjacent.culture !== province.culture || adjacent.rebellionRisk < 60) continue;
       if (rebellionRng() < 0.3) {
         adjacent.rebellionRisk = Math.min(100, adjacent.rebellionRisk + 40);
         adjacent.unrest = Math.min(100, adjacent.unrest + 20);
       }
     }
   }
-  if (!newRebels.length) return;
-  if (state.provinces[player.capital]?.ownerId !== playerId2) {
+  if (!newRebels.length) return [];
+  if (state.provinces[player.capital]?.ownerId !== playerId) {
     state.victory.type = "fail_capital_lost";
-    const fallback = provinces.find((p) => p.ownerId === playerId2 && p.terrain !== "ocean");
+    const fallback = provinces.find((p) => p.ownerId === playerId && p.terrain !== "ocean");
     if (fallback) {
       player.capital = fallback.id;
       fallback.isCapital = true;
@@ -8264,7 +8588,7 @@ function resolveFailuresAndRebellions(state, playerId2, startingCapital = state.
     }
   }
   for (const army of player.army) {
-    if (state.provinces[army.location]?.ownerId !== playerId2) relocateArmy(state, player, army, player.capital);
+    if (state.provinces[army.location]?.ownerId !== playerId) relocateArmy(state, player, army, player.capital);
   }
   if (player.civilWar?.active) {
     player.civilWar.rebels = [.../* @__PURE__ */ new Set([...player.civilWar.rebels, ...newRebels])];
@@ -8273,14 +8597,15 @@ function resolveFailuresAndRebellions(state, playerId2, startingCapital = state.
     player.government.stability = clamp(player.government.stability - 15, 0, 100);
     player.civilWar = { active: true, rebels: newRebels };
     addChronicle(state, {
-      id: `civilwar_${playerId2}_${state.turn}`,
+      id: `civilwar_${playerId}_${state.turn}`,
       turn: state.turn,
       kind: "milestone_rebellion",
       title: `${player.name} \u9677\u5165\u5185\u6218`,
       desc: `${rebelProvinces.length} \u7701\u53DB\u4E71\uFF0C\u5185\u6218\u7206\u53D1\u3002\u73A9\u5BB6\u53EF\u9547\u538B\u6216\u8C08\u5224\u3002\u5185\u6218\u671F\u95F4\u6BCF\u5E74\u7A33\u5B9A\u5EA6 -3\uFF0C\u7A0E\u6536\u51CF\u5C11 30%\u3002`,
-      actorId: playerId2
+      actorId: playerId
     });
   }
+  return rebelProvinces.map((province) => province.id);
 }
 
 // src/engine/turn.ts
@@ -8317,9 +8642,12 @@ function nationWarnings(nation) {
   }
   return warnings;
 }
-function buildReport(nation, provs, state, prev, econ, pop, cr, events, worldEvents, warUpdates) {
+function buildReport(nation, provs, state, prev, econ, pop, secessions, events, worldEvents, warUpdates) {
   const warnings = nationWarnings(nation);
-  if (cr.rebellionTriggered.length > 0) warnings.push(`\u26A0 ${cr.rebellionTriggered.length} \u7701\u53DB\u4E71`);
+  if (secessions === null) {
+    const risk = provs.filter(atRebellionThreshold).length;
+    if (risk) warnings.push(`\u26A0 ${risk} \u7701\u53DB\u4E71\u98CE\u9669\u9AD8`);
+  } else if (secessions) warnings.push(`\u26A0 ${secessions} \u7701\u53DB\u4E71`);
   const warProgress = [];
   for (const war of prev.wars) {
     if (war.attackerId !== nation.id && war.defenderId !== nation.id) continue;
@@ -8327,11 +8655,11 @@ function buildReport(nation, provs, state, prev, econ, pop, cr, events, worldEve
     if (!reports?.length) continue;
     const battle = reports[reports.length - 1];
     const defending = war.defenderId === nation.id;
-    const outcome = defending && battle.outcome !== "stalemate" ? battle.outcome === "advance" ? "repelled" : "advance" : battle.outcome;
+    const outcome2 = defending && battle.outcome !== "stalemate" ? battle.outcome === "advance" ? "repelled" : "advance" : battle.outcome;
     warProgress.push({
       target: state.provinces[war.targetProvinceId]?.name ?? war.targetProvinceId,
       progressDelta: defending ? -battle.progressDelta : battle.progressDelta,
-      outcome
+      outcome: outcome2
     });
   }
   const prevNation = prev.nations[nation.id];
@@ -8363,44 +8691,6 @@ function buildReport(nation, provs, state, prev, econ, pop, cr, events, worldEve
     strategicNotes: []
   };
 }
-function settleRuler(next, playerId2) {
-  const player = next.nations[playerId2];
-  const playerProvs = provincesOf(playerId2, next.provinces);
-  const econPure = settleEconomyPure(player, next, playerProvs);
-  applyEconomyResult(player, econPure);
-  for (const p of playerProvs) if (p.priorAgriBase !== void 0) delete p.priorAgriBase;
-  const econ = econPure;
-  const foodShortage = econ.grain.shortageExpected;
-  const pop = settlePopulation(player, playerProvs, foodShortage, true, player.atWar, false);
-  const polPure = settlePoliticsPure(player, next, playerProvs);
-  player.government.stability = polPure.govFinal.stability;
-  player.government.legitimacy = polPure.govFinal.legitimacy;
-  player.government.corruption = polPure.govFinal.corruption;
-  player.government.efficiency = polPure.govFinal.efficiency;
-  for (const [facId, finalSat] of Object.entries(polPure.factionSatFinal)) {
-    const f = player.factions.find((x) => x.id === facId);
-    if (f) f.satisfaction = finalSat;
-  }
-  applyLawPerTurnEffectFinals(playerProvs, lawPerTurnEffectsPure(player, playerProvs));
-  settleTechnology(player, next);
-  const crPure = settleCultureReligionPure(player, next, playerProvs);
-  for (const [provId, finals] of Object.entries(crPure.provFinal)) {
-    const p = next.provinces[provId];
-    if (!p) continue;
-    p.assimilation = finals.assimilation;
-    p.loyalty = finals.loyalty;
-    p.rebellionRisk = finals.rebellionRisk;
-  }
-  const cr = crPure;
-  if (playerProvs.length > 0 && player.tier !== "S") {
-    const pen = overExtensionPenalty(player, playerProvs.length);
-    const stabPen = player.tier === "A" ? Math.min(pen.stabilityLoss, 2) : Math.min(pen.stabilityLoss, 5);
-    const effPen = player.tier === "A" ? Math.min(pen.taxEffLoss * 20, 5) : Math.min(pen.taxEffLoss * 20, 10);
-    if (effPen > 0) player.government.efficiency = clamp(player.government.efficiency - effPen, 0, 100);
-    if (stabPen > 0) player.government.stability = clamp(player.government.stability - stabPen, 0, 100);
-  }
-  return { playerProvs, econ, pop, cr, eventIds: [] };
-}
 function processTurn(state, options = {}) {
   const rng = mulberry32(state.seed);
   const newSeed = Math.floor(rng() * 4294967295) >>> 0;
@@ -8408,17 +8698,27 @@ function processTurn(state, options = {}) {
   if (options.sharedWorld) next.sharedChronicles ??= {};
   next.seed = newSeed;
   next.turn = state.turn + 1;
-  const normalizedPlayerId = findPlayerId(next);
-  next.playerNationId = normalizedPlayerId;
-  for (const nation of Object.values(next.nations)) nation.isPlayer = nation.id === normalizedPlayerId;
-  const playerId2 = findPlayerId(next);
-  const humanIds = new Set(options.humanNationIds ?? []);
-  const rulers = new Map([playerId2, ...[...humanIds].sort().filter((id) => id !== playerId2 && next.nations[id] && !next.nations[id].defeated)].map((id) => [id, settleRuler(next, id)]));
-  settleAIDomesticAffairs(next, new Set(rulers.keys()));
+  const viewer = findPlayerId(next);
+  const humanIds = new Set(options.sharedWorld ? [...options.humanNationIds ?? []].filter((id) => next.nations[id] && !next.nations[id].defeated).sort() : [viewer]);
+  const playerId = humanIds.has(viewer) ? viewer : humanIds.values().next().value ?? Object.values(next.nations).find((n3) => !n3.defeated)?.id ?? viewer;
+  next.playerNationId = playerId;
+  for (const nation of Object.values(next.nations)) nation.isPlayer = nation.id === playerId;
+  for (const memory of Object.values(next.aiMemory ?? {})) {
+    if (memory?.incidents?.length) memory.incidents = recentIncidents(memory.incidents, next.turn);
+  }
+  options.onPhase?.("setup");
+  const rulers = settleDomesticAffairs(next, humanIds);
+  if (!rulers.size) {
+    next.history = [];
+    next.lastReport = null;
+  }
+  options.onPhase?.("domestic");
   settleDiplomacy(next);
   settleDiplomaticAccords(next);
+  options.onPhase?.("diplomacy");
   const battles = settleWarsPure(next);
   applySettleWarsResult(next, battles);
+  options.onPhase?.("war");
   for (const nation of Object.values(next.nations)) {
     if (nation.defeated) continue;
     const result = ageRulersPure(nation, rng);
@@ -8431,30 +8731,26 @@ function processTurn(state, options = {}) {
       nation.government.legitimacy = clamp(nation.government.legitimacy + reignMod, 0, 100);
     }
   }
+  options.onPhase?.("dynasty");
   const availableEvents = createEventAvailabilityIndex(next);
   for (const [id, settlement] of rulers) {
     const nation = next.nations[id];
     if (nation.defeated) continue;
-    settlement.eventIds = rollEvents(nation, { ...next, playerNationId: id }, rng, 2, availableEvents);
+    if (!options.sharedWorld || !next.pendingEvents.some((p) => p.nationId === id)) {
+      settlement.eventIds.push(...rollEvents(nation, next, rng, 2, availableEvents, void 0, "human"));
+    }
     for (const eid of settlement.eventIds) {
       if (EVENT_BY_ID[eid] && !next.pendingEvents.some((p) => p.nationId === id && p.eventId === eid)) {
         next.pendingEvents.push({ nationId: id, eventId: eid });
       }
     }
-    if (nation.govTransitionTurns && nation.govTransitionTurns > 0) nation.govTransitionTurns -= 1;
   }
-  const aiCaretaker = !!options.sharedWorld && !humanIds.size;
-  if (aiCaretaker) next.nations[playerId2].isPlayer = false;
-  runAITurnPhase(next, playerId2, rng, { humanNationIds: humanIds, eventAvailability: availableEvents, openingNations: state.nations });
-  if (aiCaretaker) {
-    resolvePendingEventsForAI(next.nations[playerId2], next, rng, void 0, availableEvents);
-    next.nations[playerId2].isPlayer = true;
-  }
-  if (next.triggeredEvents.length > 1e3) {
-    next.triggeredEvents = next.triggeredEvents.slice(-1e3);
-  }
-  const eventsByNation = new Map([...rulers].map(([id, data]) => [id, collectWorldEvents(state, next, id, data.playerProvs)]));
-  if (!options.sharedWorld) resolveFailuresAndRebellions(next, playerId2, state.nations[playerId2].capital);
+  options.onPhase?.("events");
+  runAITurnPhase(next, rng, { humanNationIds: humanIds, eventAvailability: availableEvents, openingNations: state.nations });
+  options.onPhase?.("ai");
+  trimEventHistory(next, availableEvents);
+  const eventsByNation = new Map([...rulers].map(([id, data]) => [id, collectWorldEvents(state, next, id, data.openingProvinces)]));
+  const secessions = options.sharedWorld ? null : resolveFailuresAndRebellions(next, playerId, state.nations[playerId].capital).length;
   decayRebelNations(next);
   const previousHistory = next.history;
   for (const [id, data] of rulers) {
@@ -8472,7 +8768,7 @@ function processTurn(state, options = {}) {
       state,
       data.econ,
       data.pop,
-      data.cr,
+      secessions,
       data.eventIds,
       eventsByNation.get(id),
       battles.warUpdates
@@ -8487,7 +8783,7 @@ function processTurn(state, options = {}) {
       detectMilestones(ruler, state);
       detectBattleMilestones(ruler, state, battles.warUpdates);
     }
-    if (id === playerId2) {
+    if (id === playerId) {
       next.lastReport = report;
       next.history = history;
     }
@@ -8496,7 +8792,90 @@ function processTurn(state, options = {}) {
     if (!options.deferNationalMilestones) detectMilestones(next, state);
     detectBattleMilestones(next, state, battles.warUpdates);
   }
+  options.onPhase?.("settlement");
   return { state: next, report: next.lastReport };
+}
+
+// src/gameplay/borderPact.ts
+var RENEWAL_EVENT = "evt_eastern_renewal";
+var pactTerms = {
+  trade: { years: 5, gold: 0, reason: "\u4E24\u5E74\u5546\u8DEF\u4EA4\u5272\uFF0C\u90BB\u56FD\u613F\u514D\u6536\u793C\u91D1\u3002" },
+  peace: { years: 5, gold: 50, reason: "\u8FB9\u5883\u5B88\u7EA6\uFF0C\u90BB\u56FD\u613F\u6309\u65E7\u793C\u7EED\u7B7E\u3002" },
+  wary: { years: 3, gold: 120, reason: "\u90BB\u56FD\u4ECD\u6709\u6212\u5FC3\uFF0C\u53EA\u80AF\u7B7E\u77ED\u7EA6\u3002" }
+};
+function openingPact(state) {
+  return state.diplomaticAccords.find((a) => a.partyA === state.playerNationId && a.agenda === "security" && a.startedTurn === 0 && a.expiresTurn === 5);
+}
+function renewalBlocker(state, pending) {
+  const quote = pending.renewal;
+  const pact = openingPact(state);
+  const partner = state.nations[pending.partnerId ?? ""];
+  if (!quote || !Object.prototype.hasOwnProperty.call(pactTerms, quote.terms) || !pact || pact.id !== quote.accordId || pact.partyA !== pending.nationId || pact.partyB !== partner?.id || !partner || partner.defeated || pact.expiresTurn !== state.turn || !peacefulRelationPair(state, pact.partyA, pact.partyB)) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  return state.nations[pending.nationId].resources.gold < pactTerms[quote.terms].gold ? "\u91D1\u4E0D\u8DB3" : null;
+}
+function renewBorderPact(state, pending) {
+  const pact = openingPact(state);
+  const { gold, years } = pactTerms[pending.renewal.terms];
+  state.nations[pact.partyA].resources.gold -= gold;
+  state.nations[pact.partyB].resources.gold += gold;
+  pact.expiresTurn += years;
+  return `\u4E0E${state.nations[pact.partyB].name}\u7EED\u7EA6${years}\u5E74\uFF0C\u793C\u91D1${gold}\u91D1\u3002`;
+}
+
+// src/gameplay/campaignDecisions.ts
+function decisionBlocker(state, pending, option2) {
+  if (!validPledgeDecision(state, pending.nationId, pending.eventId)) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  if (pending.eventId === "evt_pledge_broken" && option2 === 1 && state.nations[pending.nationId].resources.gold < 60) return "\u91D1\u4E0D\u8DB3";
+  if (pending.eventId === RENEWAL_EVENT && option2 === 0) return renewalBlocker(state, pending);
+  const needsPartner = option2 === 0 && (pending.eventId === "evt_eastern_envoy" || pending.eventId === "evt_grain_budget");
+  if (needsPartner && (!pending.partnerId || !peacefulRelationPair(state, pending.nationId, pending.partnerId))) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  if (pending.eventId !== "evt_grain_budget" || option2 === 2) return null;
+  const nation = state.nations[pending.nationId];
+  const works = pending.works;
+  if (!nation || !works) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  if (option2 === 0) return Number.isSafeInteger(works.quantity) && works.quantity > 0 ? null : "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  const place = state.provinces[works.provinceId];
+  if (!Number.isSafeInteger(works.price) || works.price <= 0 || place?.ownerId !== nation.id || place.terrain === "ocean" || place.agriBase >= 12) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
+  return nation.resources.gold < works.price ? "\u91D1\u4E0D\u8DB3" : null;
+}
+function settleCampaignDecision(state, pending, option2) {
+  const nation = state.nations[pending.nationId];
+  let detail;
+  if (isPledgeEvent(pending.eventId)) {
+    settlePledge(state, pending.eventId, option2);
+  } else if (pending.eventId === "evt_eastern_envoy" && option2 === 0 && pending.partnerId) {
+    state.diplomaticAccords.push({
+      id: allocateEntityId(state, "accord"),
+      partyA: nation.id,
+      partyB: pending.partnerId,
+      agenda: "security",
+      strength: 1,
+      tradeYears: 0,
+      startedTurn: state.turn,
+      expiresTurn: state.turn + 5
+    });
+    recordDiplomaticIncident(state, pending.partnerId, nation.id, "alliance", 8, "\u7B7E\u4E0B\u4E94\u5E74\u7EA6\u4E66");
+  } else if (pending.eventId === RENEWAL_EVENT) {
+    if (option2 === 0) detail = renewBorderPact(state, pending);
+    else if (pending.partnerId && state.nations[pending.partnerId]) detail = `\u4E0E${state.nations[pending.partnerId].name}\u7684\u8FB9\u7EA6\u6309\u671F\u7ED3\u675F\u3002`;
+  } else if (pending.eventId === "evt_grain_budget" && pending.works) {
+    const { price, provinceId, quantity } = pending.works;
+    if (option2 === 0 && pending.partnerId) nation.grainContract = { partnerId: pending.partnerId, quantity, yearsLeft: 3 };
+    if (option2 === 1) {
+      const province = state.provinces[provinceId];
+      nation.resources.gold -= price;
+      province.priorAgriBase ??= province.agriBase;
+      province.agriBase = Math.min(12, province.agriBase + 2);
+    }
+  } else if (pending.eventId !== "evt_eastern_reform" && pending.eventId !== "evt_eastern_envoy") return;
+  const event = EVENT_BY_ID[pending.eventId];
+  addChronicle(state, {
+    turn: state.turn,
+    kind: pending.eventId === "evt_eastern_envoy" || pending.eventId === RENEWAL_EVENT ? "milestone_diplomacy" : "reform",
+    actorId: nation.id,
+    title: event.title,
+    desc: detail ?? event.options[option2].text
+  });
 }
 
 // node_modules/immer/dist/immer.mjs
@@ -9475,6 +9854,54 @@ function enableMapSet() {
 var immer = new Immer2();
 var produce = immer.produce;
 
+// src/gameplay/pendingEventResolution.ts
+var eventUpdates = new Immer2({ autoFreeze: false });
+function pendingIndex(state, nationId, eventId) {
+  return state.pendingEvents.findIndex((pending) => pending.nationId === nationId && pending.eventId === eventId);
+}
+function resolvePendingEventChoice(state, nationId, eventId, optionIndex) {
+  const event = EVENT_BY_ID[eventId];
+  const option2 = Number.isInteger(optionIndex) ? event?.options?.[optionIndex] : void 0;
+  const index = pendingIndex(state, nationId, eventId);
+  if (!event || !option2 || !state.nations[nationId] || index < 0 || decisionBlocker(state, state.pendingEvents[index], optionIndex)) {
+    return { state, resolved: false };
+  }
+  const effects = applyEffectPure(state.nations[nationId], option2.effects, state);
+  const { nation, provinces, relations, ...queue } = eventUpdates.produce({
+    nation: state.nations[nationId],
+    provinces: Object.keys(effects.provPopDeltas).length ? state.provinces : void 0,
+    relations: Object.keys(effects.relationOverrides).length ? state.relations : void 0,
+    pendingEvents: state.pendingEvents,
+    pendingEventOptions: state.pendingEventOptions
+  }, (draft) => {
+    applyEffectResult(draft.nation, {
+      provinces: draft.provinces ?? {},
+      relations: draft.relations ?? [],
+      pendingEvents: draft.pendingEvents
+    }, effects);
+    draft.pendingEvents.splice(index, 1);
+    if (draft.pendingEventOptions?.nationId === nationId && draft.pendingEventOptions.eventId === eventId) draft.pendingEventOptions = null;
+  });
+  const next = {
+    ...state,
+    ...queue,
+    ...recordEventSnapshot(state, nationId, eventId, optionIndex),
+    _relMap: void 0,
+    nations: nation === state.nations[nationId] ? state.nations : { ...state.nations, [nationId]: nation },
+    provinces: provinces ?? state.provinces,
+    relations: relations ?? state.relations
+  };
+  const settled = eventUpdates.produce(next, (draft) => {
+    settleCampaignDecision(draft, state.pendingEvents[index], optionIndex);
+  });
+  return {
+    state: settled,
+    resolved: true,
+    eventTitle: event.title,
+    optionText: option2.text
+  };
+}
+
 // src/gameplay/stateInvariants.ts
 function finite(value) {
   return typeof value === "number" && Number.isFinite(value);
@@ -9668,24 +10095,24 @@ function failure(message) {
   return { ok: false, messages: [message] };
 }
 function runGameAction(state, execute) {
-  let outcome = failure("\u64CD\u4F5C\u5931\u8D25");
+  let outcome2 = failure("\u64CD\u4F5C\u5931\u8D25");
   let candidate;
   try {
     candidate = produce(state, (draft) => {
       const working = draft;
       const player = working.nations[working.playerNationId];
       if (!player || player.defeated) {
-        outcome = failure("\u73A9\u5BB6\u56FD\u5BB6\u4E0D\u5B58\u5728\u6216\u5DF2\u7ECF\u706D\u4EA1");
+        outcome2 = failure("\u73A9\u5BB6\u56FD\u5BB6\u4E0D\u5B58\u5728\u6216\u5DF2\u7ECF\u706D\u4EA1");
         return;
       }
-      outcome = execute(working, player);
-      if (outcome.ok) working._relMap = void 0;
+      outcome2 = execute(working, player);
+      if (outcome2.ok) working._relMap = void 0;
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     return { state, ok: false, messages: [`\u64CD\u4F5C\u5F02\u5E38\uFF1A${detail}`] };
   }
-  if (!outcome.ok) return { state, ...outcome };
+  if (!outcome2.ok) return { state, ...outcome2 };
   const errors2 = invariantErrors(candidate);
   if (errors2.length > 0) {
     return {
@@ -9694,7 +10121,7 @@ function runGameAction(state, execute) {
       messages: [`\u64CD\u4F5C\u5DF2\u64A4\u9500\uFF1A\u72B6\u6001\u6821\u9A8C\u5931\u8D25\uFF08${errors2[0].detail}\uFF09`]
     };
   }
-  return { state: candidate, ...outcome };
+  return { state: candidate, ...outcome2 };
 }
 function spendAdmin(player, amount) {
   if (player.resources.adminPt < amount) return failure(`\u884C\u52A8\u70B9\u4E0D\u8DB3\uFF08\u9700 ${amount}\uFF09`);
@@ -9772,34 +10199,6 @@ function researchAction(state, techId) {
   });
 }
 
-// src/gameplay/diplomaticMemory.ts
-function recordDiplomaticIncident(state, observerId, actorId, kind, impact, summary) {
-  state.aiMemory = state.aiMemory ?? {};
-  const memory = state.aiMemory[observerId] ?? {
-    rivalScore: 0,
-    partnerScore: 0,
-    watchScore: 0,
-    lastUpdated: state.turn
-  };
-  const incident = {
-    actorId,
-    kind,
-    impact: Math.max(-30, Math.min(30, Math.round(impact))),
-    turn: state.turn,
-    summary
-  };
-  memory.incidents = [...(memory.incidents ?? []).filter((entry) => state.turn - entry.turn <= 30), incident].slice(-8);
-  memory.lastUpdated = state.turn;
-  if (impact < 0) {
-    memory.rivalId = actorId;
-    memory.rivalScore = Math.min(100, Math.max(memory.rivalScore, Math.abs(impact) * 2.5));
-  } else {
-    memory.partnerId = actorId;
-    memory.partnerScore = Math.min(100, Math.max(memory.partnerScore, impact * 2.5));
-  }
-  state.aiMemory[observerId] = memory;
-}
-
 // src/gameplay/actions/diplomacyActions.ts
 function improveRelationAction(state, targetId) {
   return runGameAction(state, (working, player) => {
@@ -9820,9 +10219,13 @@ function improveRelationAction(state, targetId) {
 }
 function tradeTreatyBlocker(state, targetId, nationId = state.playerNationId) {
   const player = state.nations[nationId];
+  if (!player || player.defeated) return "\u65E0\u6CD5\u5EFA\u7ACB\u8D38\u6613";
   const pair = peacefulRelationPair(state, player.id, targetId);
   if (!pair || pair.some((r) => r.treaty !== "none")) return "\u65E0\u6CD5\u5EFA\u7ACB\u8D38\u6613";
-  if (pair[0].relation < 0) return "\u9700\u5148\u6539\u5584\u5173\u7CFB";
+  const objection = treatyObjection(state, targetId, nationId);
+  if (objection) return objection;
+  const minimum = tradeRelationFloor(state, nationId, targetId);
+  if (pair.some((r) => r.relation < minimum)) return "\u9700\u5148\u6539\u5584\u5173\u7CFB";
   if (player.resources.influence < 30) return "\u5F71\u54CD\u529B\u4E0D\u8DB3";
   return player.resources.adminPt < 1 ? "\u884C\u52A8\u70B9\u4E0D\u8DB3\uFF08\u9700 1\uFF09" : null;
 }
@@ -9834,22 +10237,27 @@ function formTradeAction(state, targetId) {
     const pair = relationPair(working, player.id, targetId);
     player.resources.adminPt -= 1;
     player.resources.influence -= 30;
-    for (const relation of pair) {
-      relation.treaty = "trade";
-      relation.tradeDep = Math.max(relation.tradeDep, 20);
-    }
+    establishTrade(pair);
     recordDiplomaticIncident(working, target.id, player.id, "trade", 12, "\u5EFA\u7ACB\u4E86\u4E92\u5229\u8D38\u6613\u5173\u7CFB");
     return success(`\u4E0E ${target.name} \u5EFA\u7ACB\u8D38\u6613`);
   });
 }
+function allianceBlocker(state, targetId, nationId = state.playerNationId) {
+  const player = state.nations[nationId];
+  const pair = peacefulRelationPair(state, nationId, targetId);
+  if (!player || player.defeated || !pair || pair.some((r) => r.relation < 50 || r.treaty === "alliance")) return "\u65E0\u6CD5\u7ED3\u76DF";
+  const objection = treatyObjection(state, targetId, nationId);
+  if (objection) return objection;
+  if (player.resources.influence < 50) return "\u5F71\u54CD\u529B\u4E0D\u8DB3";
+  return player.resources.adminPt < 2 ? "\u884C\u52A8\u70B9\u4E0D\u8DB3\uFF08\u9700 2\uFF09" : null;
+}
 function formAllianceAction(state, targetId) {
   return runGameAction(state, (working, player) => {
-    const target = validForeignTarget(working, player, targetId);
-    const pair = target ? peacefulRelationPair(working, player.id, target.id) : null;
-    if (!target || !pair || pair[0].relation < 50 || pair.some((relation) => relation.treaty === "alliance")) return failure("\u65E0\u6CD5\u7ED3\u76DF");
-    if (player.resources.influence < 50) return failure("\u5F71\u54CD\u529B\u4E0D\u8DB3");
-    const apFailure = spendAdmin(player, 2);
-    if (apFailure) return apFailure;
+    const blocker = allianceBlocker(working, targetId);
+    if (blocker) return failure(blocker);
+    const target = working.nations[targetId];
+    const pair = relationPair(working, player.id, targetId);
+    player.resources.adminPt -= 2;
     player.resources.influence -= 50;
     for (const relation of pair) relation.treaty = "alliance";
     recordDiplomaticIncident(working, target.id, player.id, "alliance", 20, "\u7B7E\u8BA2\u4E86\u6B63\u5F0F\u540C\u76DF");
@@ -9881,14 +10289,21 @@ function espionageAction(state, targetId, kind) {
     return success(...messages);
   });
 }
+function marriageBlocker(state, targetId) {
+  const player = state.nations[state.playerNationId];
+  const pair = peacefulRelationPair(state, state.playerNationId, targetId);
+  if (!player || player.defeated || !pair) return "\u8054\u59FB\u6761\u4EF6\u4E0D\u8DB3";
+  if (pair.some((r) => r.relation < 20)) return "\u8054\u59FB\u9700\u8981\u53CC\u65B9\u5173\u7CFB\u5747\u8FBE\u5230 20";
+  if (player.resources.influence < 30 || player.resources.gold < 80) return "\u8054\u59FB\u8D44\u6E90\u4E0D\u8DB3";
+  return player.resources.adminPt < 2 ? "\u884C\u52A8\u70B9\u4E0D\u8DB3\uFF08\u9700 2\uFF09" : null;
+}
 function dynasticMarriageAction(state, targetId) {
   return runGameAction(state, (working, player) => {
-    const target = validForeignTarget(working, player, targetId);
-    const pair = target ? peacefulRelationPair(working, player.id, target.id) : null;
-    if (!target || !pair || pair[0].relation < 20) return failure("\u8054\u59FB\u6761\u4EF6\u4E0D\u8DB3");
-    if (player.resources.influence < 30 || player.resources.gold < 80) return failure("\u8054\u59FB\u8D44\u6E90\u4E0D\u8DB3");
-    const apFailure = spendAdmin(player, 2);
-    if (apFailure) return apFailure;
+    const blocker = marriageBlocker(working, targetId);
+    if (blocker) return failure(blocker);
+    const target = working.nations[targetId];
+    const pair = relationPair(working, player.id, targetId);
+    player.resources.adminPt -= 2;
     player.resources.influence -= 30;
     player.resources.gold -= 80;
     for (const relation of pair) {
@@ -10215,115 +10630,105 @@ function conveneDiplomaticSummitAction(state, targetId, agenda, stance) {
   });
 }
 
-// src/gameplay/borderPact.ts
-var RENEWAL_EVENT = "evt_eastern_renewal";
-var pactTerms = {
-  trade: { years: 5, gold: 0, reason: "\u4E24\u5E74\u5546\u8DEF\u4EA4\u5272\uFF0C\u90BB\u56FD\u613F\u514D\u6536\u793C\u91D1\u3002" },
-  peace: { years: 5, gold: 50, reason: "\u8FB9\u5883\u5B88\u7EA6\uFF0C\u90BB\u56FD\u613F\u6309\u65E7\u793C\u7EED\u7B7E\u3002" },
-  wary: { years: 3, gold: 120, reason: "\u90BB\u56FD\u4ECD\u6709\u6212\u5FC3\uFF0C\u53EA\u80AF\u7B7E\u77ED\u7EA6\u3002" }
-};
-function openingPact(state) {
-  return state.diplomaticAccords.find((a) => a.partyA === state.playerNationId && a.agenda === "security" && a.startedTurn === 0 && a.expiresTurn === 5);
-}
-function renewalBlocker(state, pending) {
-  const quote = pending.renewal;
-  const pact = openingPact(state);
-  const partner = state.nations[pending.partnerId ?? ""];
-  if (!quote || !Object.prototype.hasOwnProperty.call(pactTerms, quote.terms) || !pact || pact.id !== quote.accordId || pact.partyA !== pending.nationId || pact.partyB !== partner?.id || !partner || partner.defeated || pact.expiresTurn !== state.turn || !peacefulRelationPair(state, pact.partyA, pact.partyB)) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
-  return state.nations[pending.nationId].resources.gold < pactTerms[quote.terms].gold ? "\u91D1\u4E0D\u8DB3" : null;
-}
-function renewBorderPact(state, pending) {
-  const pact = openingPact(state);
-  const { gold, years } = pactTerms[pending.renewal.terms];
-  state.nations[pact.partyA].resources.gold -= gold;
-  state.nations[pact.partyB].resources.gold += gold;
-  pact.expiresTurn += years;
-  return `\u4E0E${state.nations[pact.partyB].name}\u7EED\u7EA6${years}\u5E74\uFF0C\u793C\u91D1${gold}\u91D1\u3002`;
-}
-
-// src/gameplay/campaignDecisions.ts
-function decisionBlocker(state, pending, option2) {
-  if (pending.eventId === RENEWAL_EVENT && option2 === 0) return renewalBlocker(state, pending);
-  const needsPartner = option2 === 0 && (pending.eventId === "evt_eastern_envoy" || pending.eventId === "evt_grain_budget");
-  if (needsPartner && (!pending.partnerId || !peacefulRelationPair(state, pending.nationId, pending.partnerId))) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
-  if (pending.eventId !== "evt_grain_budget" || option2 === 2) return null;
-  const nation = state.nations[pending.nationId];
-  const works = pending.works;
-  if (!nation || !works) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
-  if (option2 === 0) return Number.isSafeInteger(works.quantity) && works.quantity > 0 ? null : "\u63D0\u8BAE\u5DF2\u5931\u6548";
-  const place = state.provinces[works.provinceId];
-  if (!Number.isSafeInteger(works.price) || works.price <= 0 || place?.ownerId !== nation.id || place.terrain === "ocean" || place.agriBase >= 12) return "\u63D0\u8BAE\u5DF2\u5931\u6548";
-  return nation.resources.gold < works.price ? "\u91D1\u4E0D\u8DB3" : null;
-}
-function settleCampaignDecision(state, pending, option2) {
-  const nation = state.nations[pending.nationId];
-  let detail;
-  if (pending.eventId === "evt_eastern_envoy" && option2 === 0 && pending.partnerId) {
-    state.diplomaticAccords.push({
-      id: allocateEntityId(state, "accord"),
-      partyA: nation.id,
-      partyB: pending.partnerId,
-      agenda: "security",
-      strength: 1,
-      tradeYears: 0,
-      startedTurn: state.turn,
-      expiresTurn: state.turn + 5
-    });
-    recordDiplomaticIncident(state, pending.partnerId, nation.id, "alliance", 8, "\u7B7E\u4E0B\u4E94\u5E74\u7EA6\u4E66");
-  } else if (pending.eventId === RENEWAL_EVENT) {
-    if (option2 === 0) detail = renewBorderPact(state, pending);
-    else if (pending.partnerId && state.nations[pending.partnerId]) detail = `\u4E0E${state.nations[pending.partnerId].name}\u7684\u8FB9\u7EA6\u6309\u671F\u7ED3\u675F\u3002`;
-  } else if (pending.eventId === "evt_grain_budget" && pending.works) {
-    const { price, provinceId, quantity } = pending.works;
-    if (option2 === 0 && pending.partnerId) nation.grainContract = { partnerId: pending.partnerId, quantity, yearsLeft: 3 };
-    if (option2 === 1) {
-      const province = state.provinces[provinceId];
-      nation.resources.gold -= price;
-      province.priorAgriBase ??= province.agriBase;
-      province.agriBase = Math.min(12, province.agriBase + 2);
-    }
-  } else if (pending.eventId !== "evt_eastern_reform" && pending.eventId !== "evt_eastern_envoy") return;
-  const event = EVENT_BY_ID[pending.eventId];
-  addChronicle(state, {
-    turn: state.turn,
-    kind: pending.eventId === "evt_eastern_envoy" || pending.eventId === RENEWAL_EVENT ? "milestone_diplomacy" : "reform",
-    actorId: nation.id,
-    title: event.title,
-    desc: detail ?? event.options[option2].text
+// src/gameplay/playerCommands.ts
+function category(commandType) {
+  return (action, run, ...kinds) => ({
+    commandType,
+    action,
+    run,
+    kinds,
+    // Store callers are typed. The gateway checks kinds before invoking a command.
+    invoke: (state, args) => run(state, ...args)
   });
 }
-
-// src/gameplay/pendingEventResolution.ts
-var eventUpdates = new Immer2({ autoFreeze: false });
-function pendingIndex(state, nationId, eventId) {
-  return state.pendingEvents.findIndex((pending) => pending.nationId === nationId && pending.eventId === eventId);
-}
-function resolvePendingEventChoice(state, nationId, eventId, optionIndex) {
-  const event = EVENT_BY_ID[eventId];
-  const option2 = event?.options[optionIndex];
-  const index = pendingIndex(state, nationId, eventId);
-  if (!event || !option2 || !state.nations[nationId] || index < 0 || decisionBlocker(state, state.pendingEvents[index], optionIndex)) {
-    return { state, resolved: false };
+var domestic = category("domestic_action");
+var diplomatic = category("diplomatic_action");
+var military = category("military_action");
+var text = "string";
+var numberArg = "number";
+var FOCUS_LABELS = { balance: "\u5747\u8861", stability: "\u5B89\u6C11", prosperity: "\u5BCC\u56FD", military: "\u5F3A\u519B", diplomacy: "\u7766\u90BB", reform: "\u6539\u9769" };
+function setFocus(state, focus) {
+  if (!Object.prototype.hasOwnProperty.call(FOCUS_LABELS, focus)) {
+    return { state, ok: false, messages: ["\u56FD\u7B56\u7126\u70B9\u65E0\u6548"] };
   }
-  const next = eventUpdates.produce(state, (draft) => {
-    draft._relMap = void 0;
-    applyEffect(draft.nations[nationId], option2.effects, draft);
-    settleCampaignDecision(draft, draft.pendingEvents[index], optionIndex);
-    recordEvent(draft, nationId, eventId, optionIndex);
-    draft.pendingEvents.splice(index, 1);
-    if (draft.pendingEventOptions?.nationId === nationId && draft.pendingEventOptions.eventId === eventId) draft.pendingEventOptions = null;
-  });
+  const next = { ...state, strategyFocus: focus };
+  if (state.sharedFocuses) next.sharedFocuses = { ...state.sharedFocuses, [state.playerNationId]: focus };
+  return { state: next, ok: true, messages: [state.sharedFocuses ? "\u56FD\u7B56\u7126\u70B9\u5DF2\u66F4\u65B0" : `\u56FD\u7B56\u7126\u70B9\u6539\u4E3A\uFF1A${FOCUS_LABELS[focus]}`] };
+}
+function resolveEvent(state, eventId, optionIndex) {
+  const result = resolvePendingEventChoice(state, state.playerNationId, eventId, optionIndex);
   return {
-    state: next,
-    resolved: true,
-    eventTitle: event.title,
-    optionText: option2.text
+    ok: result.resolved,
+    state: result.state,
+    messages: result.resolved ? [`\u4E8B\u4EF6 ${result.eventTitle}\uFF1A\u9009\u62E9\u300C${result.optionText}\u300D`] : []
   };
+}
+function playerCommands(shared) {
+  return {
+    setStrategyFocus: domestic("set_strategy_focus", setFocus, text),
+    setTaxRate: domestic("set_tax_rate", setTaxRateAction, numberArg),
+    appeaseFaction: domestic("appease_faction", appeaseFactionAction, text),
+    build: domestic("build", buildAction, text, text),
+    recruit: military("recruit", recruitAction, text, numberArg),
+    research: domestic("research", researchAction, text),
+    improveRelation: diplomatic("improve_relation", improveRelationAction, text),
+    formTrade: diplomatic("form_trade", formTradeAction, text),
+    formAlliance: diplomatic("form_alliance", formAllianceAction, text),
+    conveneDiplomaticSummit: diplomatic("summit", conveneDiplomaticSummitAction, text, text, text),
+    espionage: diplomatic("espionage", espionageAction, text, text),
+    dynasticMarriage: diplomatic("dynastic_marriage", dynasticMarriageAction, text),
+    culturalExport: diplomatic("cultural_export", culturalExportAction, text),
+    declareWar: military("declare_war", declareWarAction, text, text),
+    makePeace: military("make_peace", (state, warId) => makePeaceAction(state, warId, shared()), text),
+    moveArmy: military("move_army", moveArmyAction, text, text),
+    enactPolicy: domestic("enact_policy", enactPolicyAction, text),
+    enactLaw: domestic("enact_law", enactLawAction, text),
+    establishTradeRoute: domestic("establish_trade_route", establishTradeRouteAction, text),
+    embargoTradeRoute: domestic("embargo_trade_route", embargoTradeRouteAction, text),
+    developProvince: domestic("develop_province", developProvinceAction, text, text),
+    upgradeBuilding: domestic("upgrade_building", upgradeBuildingAction, text, text),
+    demolishBuilding: domestic("demolish_building", demolishBuildingAction, text, text),
+    suppressRebellion: domestic("suppress_rebellion", suppressRebellionAction),
+    negotiateRebellion: domestic("negotiate_rebellion", negotiateRebellionAction),
+    resolveEvent: domestic("resolve_event", resolveEvent, text, numberArg)
+  };
+}
+
+// src/shared-world/worldClock.ts
+function wasWorldActiveDuringWindow(world, controls) {
+  if (!world.pauseWhenEmpty) return true;
+  const deadline = Date.parse(world.planningDeadlineAt);
+  const windowMs = Number(world.planningWindowSeconds) * 1e3;
+  if (!Number.isFinite(deadline) || !Number.isFinite(windowMs) || windowMs <= 0) return false;
+  const openedAt = deadline - windowMs;
+  return controls.some((c) => Date.parse(c.lastActiveAt ?? c.claimedAt ?? "") >= openedAt);
+}
+function inPlanning(world) {
+  return world.status === "active" && world.phase === "planning" && !!world.snapshotFileId;
+}
+function isWorldDue(world, nowMs = Date.now()) {
+  return inPlanning(world) && Date.parse(world.planningDeadlineAt) <= nowMs;
+}
+function buildWorldTickPlan({ world, living, readyNationIds, trigger, nowMs }) {
+  const humanNationIds = living.map((c) => c.nationId);
+  const requiredCount = humanNationIds.length;
+  const readyCount = humanNationIds.filter((id) => readyNationIds.has(id)).length;
+  const result = (shouldAdvance, reason) => ({ shouldAdvance, reason, readyCount, requiredCount, humanNationIds });
+  if (!inPlanning(world)) return result(false, "world_inactive");
+  if (trigger === "schedule") {
+    if (!isWorldDue(world, nowMs)) return result(false, "not_due");
+    if (!wasWorldActiveDuringWindow(world, living)) return result(false, "empty_world");
+    return result(true, "deadline_reached");
+  }
+  if (!requiredCount) return result(false, "empty_world");
+  if (readyCount !== requiredCount) return result(false, "waiting_for_players");
+  return result(true, "all_ready");
 }
 
 // scripts/shared-world-engine-entry.ts
 function prepareSharedSnapshot(state) {
-  const next = { ...state, pendingEvents: validPendingEvents(state) };
+  const next = { ...state };
+  normalizePendingEvents(next);
   for (const province of Object.values(state.provinces)) {
     const oceanCapital = legacyOceanCapital(state, province);
     if (!oceanCapital && province.classes?.length && province.classes.every((group) => group.weight !== void 0)) continue;
@@ -10338,8 +10743,6 @@ function prepareSharedSnapshot(state) {
     if (next.nations === state.nations) next.nations = { ...state.nations };
     next.nations[nation.id] = { ...nation, policyMods: derivePolicyMods(nation) };
   }
-  const options = next.pendingEventOptions;
-  if (!next.pendingEvents.some((p) => p.eventId === options?.eventId && p.nationId === options?.nationId)) next.pendingEventOptions = null;
   if (!next.sharedChronicles) {
     next.chronicle = [];
     next.sharedChronicles = {};
@@ -10354,123 +10757,36 @@ function prepareSharedSnapshot(state) {
 function sharedRulerSnapshot(state, nationId) {
   const { sharedFocuses, sharedHistories, sharedChronicles, ...view } = sharedNationView(state, nationId);
   view.chronicle = [...state.chronicle, ...sharedChronicles?.[nationId] ?? []].sort((a, b) => a.turn - b.turn).slice(-CHRONICLE_MAX);
+  view.triggeredEvents = view.triggeredEvents.filter((entry) => entry.nationId === nationId);
+  view.eventCooldowns = view.eventCooldowns.filter((entry) => entry.nationId === nationId);
   view.pendingEvents = state.pendingEvents.filter((entry) => entry.nationId === nationId);
   const options = state.pendingEventOptions;
   view.pendingEventOptions = options?.nationId === nationId ? options : null;
   return view;
 }
-var STRATEGY_FOCUSES = /* @__PURE__ */ new Set(["balance", "stability", "prosperity", "military", "diplomacy", "reform"]);
+var commands = new Map(Object.values(playerCommands(() => true)).map((command) => [command.action, command]));
+function assertCommandCategory(commandType, action) {
+  const command = commands.get(action);
+  if (!command || command.commandType !== commandType) throw new Error("\u5171\u4EAB\u884C\u52A8\u7C7B\u522B\u4E0E\u64CD\u4F5C\u4E0D\u5339\u914D");
+  return action;
+}
 function createSharedWorldSnapshot() {
   return prepareSharedSnapshot(createWorldState(20260722));
 }
 function workingNationView(state, nationId) {
-  const view = sharedNationView(state.sharedChronicles ? state : prepareSharedSnapshot(state), nationId);
-  view.sharedFocuses ??= { [state.playerNationId]: state.strategyFocus ?? "balance" };
-  if (!view.sharedHistories) {
-    view.sharedHistories = {};
-    for (const report of state.history) (view.sharedHistories[report.nationId] ??= []).push(report);
-  }
-  view.triggeredEvents = state.triggeredEvents.map((e) => e.nationId ? e : { ...e, nationId: state.playerNationId });
-  view.eventCooldowns = state.eventCooldowns.map((e) => e.nationId ? e : { ...e, nationId: state.playerNationId });
-  return view;
+  return sharedNationView(state.sharedChronicles ? state : prepareSharedSnapshot(state), nationId);
 }
 function applySharedWorldCommand(state, nationId, payload) {
   if (!state.nations[nationId] || state.nations[nationId].defeated) throw new Error("\u56FD\u5BB6\u4E0D\u5B58\u5728\u6216\u5DF2\u7ECF\u8986\u4EA1");
-  const working = workingNationView(structuredClone(state), nationId);
-  const action = String(payload.action ?? "");
-  const args = Array.isArray(payload.args) ? payload.args : [];
-  const text = (index) => String(args[index] ?? "");
-  const num = (index) => Number(args[index]);
-  let result;
-  switch (action) {
-    case "resolve_event": {
-      const eventResult = resolvePendingEventChoice(working, nationId, text(0), num(1));
-      if (!eventResult.resolved) throw new Error("\u4E8B\u4EF6\u4E0D\u5B58\u5728\u6216\u5DF2\u7ECF\u5904\u7406");
-      result = { ok: true, state: eventResult.state, messages: [`\u4E8B\u4EF6 ${eventResult.eventTitle}\uFF1A\u9009\u62E9\u300C${eventResult.optionText}\u300D`] };
-      break;
-    }
-    case "set_strategy_focus": {
-      const focus = text(0);
-      if (!STRATEGY_FOCUSES.has(focus)) throw new Error("\u56FD\u7B56\u7126\u70B9\u65E0\u6548");
-      working.sharedFocuses[nationId] = working.strategyFocus = focus;
-      result = { ok: true, state: working, messages: ["\u56FD\u7B56\u7126\u70B9\u5DF2\u66F4\u65B0"] };
-      break;
-    }
-    case "set_tax_rate":
-      result = setTaxRateAction(working, num(0));
-      break;
-    case "appease_faction":
-      result = appeaseFactionAction(working, text(0));
-      break;
-    case "build":
-      result = buildAction(working, text(0), text(1));
-      break;
-    case "recruit":
-      result = recruitAction(working, text(0), num(1));
-      break;
-    case "research":
-      result = researchAction(working, text(0));
-      break;
-    case "improve_relation":
-      result = improveRelationAction(working, text(0));
-      break;
-    case "form_trade":
-      result = formTradeAction(working, text(0));
-      break;
-    case "form_alliance":
-      result = formAllianceAction(working, text(0));
-      break;
-    case "summit":
-      result = conveneDiplomaticSummitAction(working, text(0), text(1), text(2));
-      break;
-    case "espionage":
-      result = espionageAction(working, text(0), text(1));
-      break;
-    case "dynastic_marriage":
-      result = dynasticMarriageAction(working, text(0));
-      break;
-    case "cultural_export":
-      result = culturalExportAction(working, text(0));
-      break;
-    case "declare_war":
-      result = declareWarAction(working, text(0), text(1));
-      break;
-    case "make_peace":
-      result = makePeaceAction(working, text(0), true);
-      break;
-    case "move_army":
-      result = moveArmyAction(working, text(0), text(1));
-      break;
-    case "enact_policy":
-      result = enactPolicyAction(working, text(0));
-      break;
-    case "enact_law":
-      result = enactLawAction(working, text(0));
-      break;
-    case "establish_trade_route":
-      result = establishTradeRouteAction(working, text(0));
-      break;
-    case "embargo_trade_route":
-      result = embargoTradeRouteAction(working, text(0));
-      break;
-    case "develop_province":
-      result = developProvinceAction(working, text(0), text(1));
-      break;
-    case "upgrade_building":
-      result = upgradeBuildingAction(working, text(0), text(1));
-      break;
-    case "demolish_building":
-      result = demolishBuildingAction(working, text(0), text(1));
-      break;
-    case "suppress_rebellion":
-      result = suppressRebellionAction(working);
-      break;
-    case "negotiate_rebellion":
-      result = negotiateRebellionAction(working);
-      break;
-    default:
-      throw new Error("\u4E0D\u652F\u6301\u7684\u5171\u4EAB\u7248\u56FE\u884C\u52A8");
+  const command = commands.get(payload.action ?? "");
+  if (!command) throw new Error("\u4E0D\u652F\u6301\u7684\u5171\u4EAB\u7248\u56FE\u884C\u52A8");
+  const args = payload.args === void 0 ? [] : payload.args;
+  if (!Array.isArray(args) || args.length !== command.kinds.length || command.kinds.some((kind, i) => typeof args[i] !== kind || kind === "number" && !Number.isFinite(args[i]))) {
+    throw new Error("\u5171\u4EAB\u7248\u56FE\u884C\u52A8\u53C2\u6570\u65E0\u6548");
   }
+  const working = workingNationView(structuredClone(state), nationId);
+  const result = command.invoke(working, args);
+  if (!result.ok && command.action === "resolve_event") throw new Error("\u4E8B\u4EF6\u4E0D\u5B58\u5728\u6216\u5DF2\u7ECF\u5904\u7406");
   if (!result.ok) throw new Error(result.messages.join("\uFF1B") || "\u884C\u52A8\u6267\u884C\u5931\u8D25");
   return { state: result.state, messages: result.messages };
 }
@@ -10484,8 +10800,12 @@ function advanceSharedWorld(state, humanNationIds) {
 export {
   advanceSharedWorld,
   applySharedWorldCommand,
+  assertCommandCategory,
+  buildWorldTickPlan,
   createSharedWorldSnapshot,
+  isWorldDue,
   prepareSharedSnapshot,
   sharedNationView,
-  sharedRulerSnapshot
+  sharedRulerSnapshot,
+  wasWorldActiveDuringWindow
 };

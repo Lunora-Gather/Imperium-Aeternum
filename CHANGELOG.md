@@ -2,6 +2,14 @@
 
 All notable player-facing changes are recorded here. Version numbers follow semantic versioning.
 
+## [1.3.0] - 2026-12-16
+
+- Introduce a three-year public pledge for solo campaigns, with tax and trade commitments, progress reports and consequences.
+- Give AI nations distinct diplomatic priorities, bilateral memories, paid envoys and summit proposals. Let distant, trusting nations gradually ease tensions.
+- Apply both parties’ relationship requirements to trade, alliances and royal marriages. Track lost territory on transfer and clear claims on recovery.
+- Preserve old rulers’ reports and unique choices, isolate each ruler’s event history and prevent duplicate choices when AI takes over.
+- Share player command definitions, AI settlement and world clock rules across the browser and gateway. Keep save format V7.
+
 ## [1.2.3] - 2026-12-03
 
 - Settle contested provinces once for their opening owner and base population growth on national food demand.

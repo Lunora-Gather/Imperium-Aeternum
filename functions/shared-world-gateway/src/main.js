@@ -1,6 +1,6 @@
 import { services, ID, Permission, Query, Role, InputFile } from './sdk.js';
 import { gzipSync } from 'node:zlib';
-import { advanceSharedWorld, applySharedWorldCommand, createSharedWorldSnapshot, prepareSharedSnapshot, sharedRulerSnapshot } from './generated/engine-bundle.js';
+import { buildWorldTickPlan, isWorldDue, wasWorldActiveDuringWindow, advanceSharedWorld, applySharedWorldCommand, createSharedWorldSnapshot, prepareSharedSnapshot, sharedRulerSnapshot } from './generated/engine-bundle.js';
 import {
   assertCommandCategory,
   assertCommandOwnership,
@@ -8,9 +8,7 @@ import {
   assertRenewableControl,
   decodeSnapshotPayload,
   isControlActive,
-  isWorldDue,
   readyCommandKey,
-  wasWorldActiveDuringWindow,
 } from './policy.js';
 
 const DATABASE_ID = 'imperium_game';
@@ -419,18 +417,20 @@ async function resolveWorld(db, storage, worldId, options = {}) {
   }
   const living = controls.filter(row => !unavailable(roster, row.nationId));
   if (!living.length && (!options.requireActivity || world.pauseWhenEmpty)) return null;
-  if (options.requireActivity && living.length !== controls.length && !wasWorldActiveDuringWindow(world, living)) return null;
   const ready = await listTurnCommands(db, worldId, world.turn, [Query.equal('commandType', 'set_ready'), Query.equal('status', 'pending')]);
-  if (!options.requireActivity) {
-    const voters = new Map(ready.map((row) => [row.nationId, row]));
-    const readyCount = living.filter((c) => {
-      const vote = voters.get(c.nationId);
-      return !roster.pendingNations.has(c.nationId) && hasCurrentVote(vote, c);
-    }).length;
-    if (readyCount < living.length) return { waiting: true, world, readyCount, requiredCount: living.length };
+  const voters = new Map(ready.map(row => [row.nationId, row]));
+  const readyNationIds = new Set(living.filter(c =>
+    !roster.pendingNations.has(c.nationId) && hasCurrentVote(voters.get(c.nationId), c)
+  ).map(c => c.nationId));
+  const plan = buildWorldTickPlan({
+    world, living, readyNationIds, nowMs, trigger: options.requireActivity ? 'schedule' : 'vote',
+  });
+  if (!plan.shouldAdvance) {
+    if (plan.reason !== 'waiting_for_players') return null;
+    return { waiting: true, world, readyCount: plan.readyCount, requiredCount: plan.requiredCount };
   }
   snapshot ??= await readSnapshot(storage, world.snapshotFileId);
-  const state = advanceSharedWorld(snapshot, living.map((row) => row.nationId));
+  const state = advanceSharedWorld(snapshot, plan.humanNationIds);
   const updated = await publishSnapshot(db, storage, world, state, {
     revision: world.revision + 1, turn: world.turn + 1, planningDeadlineAt: nextDeadline(world),
   });

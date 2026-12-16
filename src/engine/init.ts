@@ -206,20 +206,24 @@ export function findRelation(relations: DiplomaticRelation[], from: string, to: 
 // 索引仅记录数组位置。读写始终使用当前数组的元素，兼容冻结快照和 Immer 草稿。
 const relationIndices = new WeakMap<DiplomaticRelation[], { length: number; positions: Map<string, number> }>();
 
-export function buildRelationMap(state: GameState): void {
+export function buildRelationMap(state: Pick<GameState, 'relations'>): void {
   const positions = new Map<string, number>();
   state.relations.forEach((r, i) => positions.set(`${r.from}|${r.to}`, i));
   relationIndices.set(state.relations, { length: state.relations.length, positions });
 }
 
-export function getRelationObj(from: string, to: string, state: GameState): DiplomaticRelation | undefined {
+export function getRelationObj(from: string, to: string, state: Pick<GameState, 'relations'>): DiplomaticRelation | undefined {
   let index = relationIndices.get(state.relations);
   if (!index || index.length !== state.relations.length) {
     buildRelationMap(state);
     index = relationIndices.get(state.relations)!;
   }
   const position = index.positions.get(`${from}|${to}`);
-  return position === undefined ? undefined : state.relations[position];
+  const row = position === undefined ? undefined : state.relations[position];
+  if (!row || (row.from === from && row.to === to)) return row;
+  // In-place reordering keeps the array length but invalidates its offsets.
+  buildRelationMap(state);
+  return findRelation(state.relations, from, to);
 }
 
 export function invalidateRelationMap(state: GameState): void {

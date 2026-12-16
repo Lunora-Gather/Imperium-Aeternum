@@ -1,5 +1,5 @@
 import { relationsWithLivingPartners } from '../engine/init';
-import { operatingRoutes } from '../engine/tradeNetwork';
+import { permitsTrade, operatingRoutes } from '../engine/tradeNetwork';
 import type {
   GameState,
   NationalCrisisKind,
@@ -115,7 +115,7 @@ function routeMetrics(state: GameState, meta: NationalMissionMeta) {
   const growth = provinceCount(state) - meta.startProvinces;
   const techGrowth = techTotal(nation) - meta.startTech;
   const partners = relationsWithLivingPartners(state, nation.id);
-  const tradeCount = partners.filter(r => r.treaty === 'trade' || r.treaty === 'alliance').length;
+  const tradeCount = partners.filter(r => permitsTrade(r.treaty)).length;
   const goodRelations = partners.filter((relation) => relation.relation >= 60 && relation.trust >= 50 && relation.treaty !== 'war').length;
   if (meta.id === 'imperial') return {
     middle: Math.min(pct(growth, 2), pct(armyTotal(nation), Math.max(200, meta.startArmy * 1.15))),

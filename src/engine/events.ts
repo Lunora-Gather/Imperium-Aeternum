@@ -1,6 +1,7 @@
 // Imperium Aeternum — 事件系统 engine
 // 阶段 5b：完整实现 docs/reference/02-system-rules.md §15
 
+import { nationalInterest } from './foreignPolicy';
 import { setProvincePopulation } from './provincePopulation';
 import type { GameState, Nation, Province } from '../types/game';
 import type { EventDef, EventEffect, EventTrigger, FactionReaction } from '../data/events';
@@ -21,8 +22,8 @@ function matchesTurnAndWar(trigger: EventTrigger, turn: number, atWar: boolean):
     && !(trigger.atWar && !atWar) && !(trigger.notAtWar && atWar);
 }
 
-function meetsNationRequirements(trigger: EventTrigger, nation: Nation, state: GameState, owned?: Province[]): boolean {
-  if (trigger.isPlayerOnly && nation.id !== state.playerNationId) return false;
+function meetsNationRequirements(trigger: EventTrigger, nation: Nation, state: GameState, owned?: Province[], human = nation.id === state.playerNationId): boolean {
+  if (trigger.isPlayerOnly && !human) return false;
   if (trigger.minGold !== undefined && nation.resources.gold < trigger.minGold) return false;
   if (trigger.minStability !== undefined && nation.government.stability < trigger.minStability) return false;
   if (trigger.maxStability !== undefined && nation.government.stability > trigger.maxStability) return false;
@@ -119,6 +120,23 @@ export function createEventAvailabilityIndex(state: GameState): EventAvailabilit
   return index;
 }
 
+// Legacy saves may only record a unique choice in the rolling history.
+// A turn already has an index and only needs to inspect the rows being evicted.
+export function trimEventHistory(state: GameState, availability?: EventAvailabilityIndex): void {
+  const overflow = state.triggeredEvents.length - 1000;
+  if (availability && overflow <= 0) return;
+  const index = availability ?? createEventAvailabilityIndex(state);
+  const end = availability ? overflow : state.triggeredEvents.length;
+  for (let i = 0; i < end; i++) {
+    const { nationId = state.playerNationId, eventId, turn } = state.triggeredEvents[i];
+    if (!EVENT_BY_ID[eventId]?.unique || !state.nations[nationId] || index.cooldownByNation.get(nationId)?.has(eventId)) continue;
+    const entry = { nationId, eventId, lastTriggeredTurn: turn };
+    state.eventCooldowns.push(entry);
+    indexCooldown(index, nationId, entry);
+  }
+  if (overflow > 0) state.triggeredEvents = state.triggeredEvents.slice(overflow);
+}
+
 // 检查冷却与唯一性
 export function isEventAvailable(
   event: EventDef,
@@ -165,12 +183,13 @@ export function rollEvents(
   maxTrigger = 2,
   availability = createEventAvailabilityIndex(state),
   owned = provincesOf(nation.id, state.provinces),
+  audience: 'human' | 'ai' = nation.id === state.playerNationId ? 'human' : 'ai',
 ): string[] {
   const candidates: EventDef[] = [];
   const cooldowns = availability.cooldownByNation.get(nation.id);
   const triggered = availability.triggeredByNation.get(nation.id);
   for (const event of eventPool(state.turn, nation.atWar)) {
-    if (!meetsNationRequirements(event.trigger, nation, state, owned)) continue;
+    if (!meetsNationRequirements(event.trigger, nation, state, owned, audience === 'human')) continue;
     if (availableInHistory(event, state.turn, cooldowns, triggered)) candidates.push(event);
   }
   const out: string[] = [];
@@ -184,10 +203,24 @@ export function rollEvents(
 }
 
 // AI 选择选项（按 aiWeight）
-export function aiChooseOption(event: EventDef, rng: () => number): number {
-  const items = event.options.map((o: { aiWeight?: number }, i: number) => ({ item: i, weight: o.aiWeight ?? 1 }));
-  const pick = weightedPick<number>(rng, items);
-  return pick ?? 0;
+// Keep the scenario's weights and draw just once, including in chained events.
+const priorities = {
+  markets: 'gold', harvest: 'food', scholars: 'sciPt', court: 'legitimacy',
+  faith: 'stability', autonomy: 'influence', borders: 'iron',
+} as const;
+
+export function aiChooseOption(event: EventDef, rng: () => number, nation?: Nation): number {
+  const priority = nation && (nation.resources.food < 80 ? 'food'
+    : nation.resources.gold < 60 ? 'gold' : priorities[nationalInterest(nation)]);
+  const items = event.options.map(({ effects, aiWeight = 1 }, item) => {
+    const change = priority ? effects[priority] ?? 0 : 0;
+    const weight = aiWeight * (change > 0 ? 2 : change < 0 ? 0.5 : 1);
+    const affordable = !nation || ((effects.gold ?? 0) >= -Math.max(nation.resources.gold, 0)
+      && (effects.food ?? 0) >= -Math.max(nation.resources.food, 0));
+    return { item, weight, affordable };
+  });
+  const choices = items.filter(entry => entry.affordable && entry.weight > 0);
+  return weightedPick(rng, choices.length ? choices : items) ?? 0;
 }
 
 /** Resolves chained events for AI nations so AI-only pending queues cannot leak forever. */
@@ -203,12 +236,13 @@ export function resolvePendingEventsForAI(nation: Nation, state: GameState, rng:
     seen.add(pending.eventId);
     const event = EVENT_BY_ID[pending.eventId];
     if (!event) continue;
-    const optionIndex = aiChooseOption(event, rng);
+    const optionIndex = aiChooseOption(event, rng, nation);
     const option = event.options[optionIndex];
     if (option) applyEffect(nation, option.effects, state, availability);
     recordEvent(state, nation.id, event.id, optionIndex, availability);
     resolved.push(event.id);
   }
+  if (state.pendingEventOptions?.nationId === nation.id) state.pendingEventOptions = null;
   // Malformed cyclic chains must not leave an invisible AI queue behind.
   state.pendingEvents = state.pendingEvents.filter((pending) => pending.nationId !== nation.id);
   return resolved;
@@ -311,7 +345,7 @@ export function applyEffectPure(
   return res;
 }
 
-export function applyEffectResult(nation: Nation, state: GameState, result: ApplyEffectPureResult): void {
+export function applyEffectResult(nation: Nation, state: Pick<GameState, 'relations' | 'provinces' | 'pendingEvents'>, result: ApplyEffectPureResult): void {
   const resources = ['gold', 'food', 'wood', 'iron', 'influence', 'adminPt', 'sciPt'] as const;
   for (const resource of resources) {
     const delta = result.resourceDeltas[resource];
@@ -359,17 +393,38 @@ function findCooldown(state: GameState, nationId: string, eventId: string, index
 }
 
 export function recordEventPure(state: GameState, nationId: string, eventId: string, optionIndex: number, index?: EventAvailabilityIndex): RecordEventPureResult {
-  const existing = findCooldown(state, nationId, eventId, index);
+  return eventRecord(state.turn, nationId, eventId, optionIndex, !findCooldown(state, nationId, eventId, index));
+}
+
+function eventRecord(turn: number, nationId: string, eventId: string, optionIndex: number, isNew: boolean): RecordEventPureResult {
   return {
-    newTriggeredEntry: { nationId, eventId, turn: state.turn, optionIndex },
-    cooldownUpdate: { nationId, eventId, lastTriggeredTurn: state.turn, isNew: !existing },
+    newTriggeredEntry: { nationId, eventId, turn, optionIndex },
+    cooldownUpdate: { nationId, eventId, lastTriggeredTurn: turn, isNew },
   };
 }
 
 export function applyRecordEventResult(state: GameState, result: RecordEventPureResult, index?: EventAvailabilityIndex): void {
+  const { nationId, eventId } = result.cooldownUpdate;
+  writeEventRecord(state, result, findCooldown(state, nationId, eventId, index), index);
+}
+
+type EventHistory = Pick<GameState, 'triggeredEvents' | 'eventCooldowns'>;
+
+// Keep the long world history out of the decision draft. Only one existing
+// cooldown can change, including the first matching record from old saves.
+export function recordEventSnapshot(state: GameState, nationId: string, eventId: string, optionIndex: number): EventHistory {
+  const position = state.eventCooldowns.findIndex(entry =>
+    entry.eventId === eventId && recordBelongsToNation(entry, nationId, state));
+  const history = { triggeredEvents: state.triggeredEvents.slice(), eventCooldowns: state.eventCooldowns.slice() };
+  const existing = position < 0 ? undefined : { ...state.eventCooldowns[position] };
+  if (existing) history.eventCooldowns[position] = existing;
+  writeEventRecord(history, eventRecord(state.turn, nationId, eventId, optionIndex, !existing), existing);
+  return history;
+}
+
+function writeEventRecord(state: EventHistory, result: RecordEventPureResult, existing?: Cooldown, index?: EventAvailabilityIndex) {
   state.triggeredEvents.push(result.newTriggeredEntry);
   const update = result.cooldownUpdate;
-  const existing = findCooldown(state, update.nationId, update.eventId, index);
   if (existing) {
     existing.nationId = update.nationId;
     existing.lastTriggeredTurn = update.lastTriggeredTurn;

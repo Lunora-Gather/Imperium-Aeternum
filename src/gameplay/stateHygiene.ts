@@ -6,20 +6,25 @@ import { legacyOceanCapital, restoreCapitalTerrain } from '../engine/worldgen';
 import { setProvincePopulation } from '../engine/provincePopulation';
 import { buildTendency } from '../engine/init';
 import { cloneGameState } from '../engine/stateClone';
+import { tradeRouteById } from '../engine/tradeNetwork';
 import { validGrainContract } from '../engine/economy';
 import { syncWarFlags } from '../engine/turnIntel';
 import { EVENT_BY_ID } from '../data/events';
+import { normalizePledge, validPledgeDecision } from './publicPledge';
 import { isValidProvinceOwner } from './stateOwnership';
 
-export function validPendingEvents(state: GameState) {
+export function normalizePendingEvents(state: GameState) {
   const pendingKeys = new Set<string>();
-  return (state.pendingEvents ?? []).filter((entry) => {
+  state.pendingEvents = (state.pendingEvents ?? []).filter((entry) => {
     if (!entry || !state.nations[entry.nationId] || state.nations[entry.nationId].defeated || !Object.prototype.hasOwnProperty.call(EVENT_BY_ID, entry.eventId)) return false;
+    if (!validPledgeDecision(state, entry.nationId, entry.eventId)) return false;
     const key = `${entry.nationId}|${entry.eventId}`;
     if (pendingKeys.has(key)) return false;
     pendingKeys.add(key);
     return true;
   });
+  const options = state.pendingEventOptions;
+  if (!options || !pendingKeys.has(`${options.nationId}|${options.eventId}`)) state.pendingEventOptions = null;
 }
 
 function finite(v: number, fallback = 0): number {
@@ -109,6 +114,13 @@ export function sanitizeState(state: GameState, resourcePrecision: 'round' | 'pr
     for (const key of ['factions', 'army', 'activePolicies', 'activeLaws', 'activeTradeRoutes', 'embargoedRoutes', 'activeCharacterBonuses'] as const) {
       if (!Array.isArray(nation[key])) nation[key] = [];
     }
+    const routes = new Set<string>();
+    nation.activeTradeRoutes = nation.activeTradeRoutes.filter(entry => {
+      if (!entry || routes.has(entry.routeId) || !tradeRouteById(entry.routeId)) return false;
+      routes.add(entry.routeId);
+      return true;
+    });
+    nation.embargoedRoutes = [...new Set(nation.embargoedRoutes.filter(id => routes.has(id)))];
     nation.tech.researchProgress ??= null;
     if (nation.civilWar && !Array.isArray(nation.civilWar.rebels)) nation.civilWar.rebels = [];
   }
@@ -256,6 +268,7 @@ export function sanitizeTurnSnapshot(next: GameState, resourcePrecision: 'round'
     .slice(-120);
 
   const accordIds = new Set<string>();
+  const terms = new Set<string>();
   next.diplomaticAccords = next.diplomaticAccords.filter((accord) => {
     if (
       !accord
@@ -267,10 +280,13 @@ export function sanitizeTurnSnapshot(next: GameState, resourcePrecision: 'round'
       || !summitAgendas.has(accord.agenda)
       || ![1, 2].includes(accord.strength)
     ) return false;
-    accordIds.add(accord.id);
     accord.startedTurn = Math.round(clamp(finite(accord.startedTurn), 0, next.turn));
     accord.expiresTurn = Math.max(accord.startedTurn, Math.round(finite(accord.expiresTurn, next.turn)));
-    return accord.expiresTurn >= next.turn;
+    const key = pairKey(accord.partyA, accord.partyB) + '|' + accord.agenda;
+    if (accord.expiresTurn < next.turn || terms.has(key)) return false;
+    terms.add(key);
+    accordIds.add(accord.id);
+    return true;
   });
 
   // Event history became nation-scoped after v5. Legacy unscoped entries belong
@@ -311,14 +327,8 @@ export function sanitizeTurnSnapshot(next: GameState, resourcePrecision: 'round'
   }
   next.eventCooldowns = [...cooldownByKey.values()];
 
-  next.pendingEvents = validPendingEvents(next);
-  if (
-    next.pendingEventOptions
-    && (
-      !next.nations[next.pendingEventOptions.nationId]
-      || !EVENT_BY_ID[next.pendingEventOptions.eventId]
-    )
-  ) next.pendingEventOptions = null;
+  normalizePledge(next);
+  normalizePendingEvents(next);
   next.history = next.history.slice(-12);
   for (const report of next.history) report.strategicNotes = Array.isArray(report.strategicNotes) ? report.strategicNotes.slice(-8) : [];
   if (next.lastReport) next.lastReport.strategicNotes = Array.isArray(next.lastReport.strategicNotes) ? next.lastReport.strategicNotes.slice(-8) : [];

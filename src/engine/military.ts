@@ -2,6 +2,7 @@
 // 阶段 5b：完整实现 docs/reference/02-system-rules.md §11
 
 import type { GameState, Nation, War, Province, Army, BattleReport, ChronicleEntry } from '../types/game';
+import { rememberCession } from './diplomaticHistory';
 import { setProvincePopulation } from './provincePopulation';
 import { computeCombat, resolveBattle, warCostPerTurn, milTechModifier } from './formulas';
 import { TERRAIN_COMBAT_MOD } from './formulas';
@@ -13,7 +14,7 @@ import { findRelation, relationPair } from './init';
 import { nationalCharacterMods } from '../data/national-characters';
 import { GOVERNMENTS } from '../data/governments';
 import { addChronicle } from './chronicle';
-import { hasActiveNonAggressionAccord } from './summits';
+import { breakWartimeAccords, hasActiveNonAggressionAccord } from './summits';
 
 
 // 宣战
@@ -41,6 +42,7 @@ export function declareWar(state: GameState, attackerId: string, defenderId: str
     battleReports: [],
   };
   state.wars.push(war);
+  breakWartimeAccords(state, attackerId, defenderId);
 
   // 关系 → 战争状态
   for (const r of relationPair(state, attackerId, defenderId)!) {
@@ -349,7 +351,11 @@ export function applySettleWarsResult(state: GameState, result: SettleWarsPureRe
 
   for (const [provinceId, final] of Object.entries(result.provFinals)) {
     const province = state.provinces[provinceId];
-    if (province) Object.assign(province, final);
+    if (!province) continue;
+    if (final.ownerId && final.ownerId !== province.ownerId && !result.nationDeltas[province.ownerId]?.defeated) {
+      rememberCession(state, provinceId, province.ownerId, final.ownerId);
+    }
+    Object.assign(province, final);
   }
 
   for (const [nationId, delta] of Object.entries(result.nationDeltas)) {
@@ -361,6 +367,10 @@ export function applySettleWarsResult(state: GameState, result: SettleWarsPureRe
     if (delta.stabilityFinal !== undefined) nation.government.stability = delta.stabilityFinal;
     if (delta.capital !== undefined) nation.capital = delta.capital;
     if (delta.defeated !== undefined) nation.defeated = delta.defeated;
+    if (delta.defeated) {
+      state.pendingEvents = state.pendingEvents.filter(entry => entry.nationId !== nationId);
+      if (state.pendingEventOptions?.nationId === nationId) state.pendingEventOptions = null;
+    }
     if (delta.armyLocationOverrides) {
       for (const [armyId, location] of Object.entries(delta.armyLocationOverrides)) {
         const army = nation.army.find((entry) => entry.id === armyId);

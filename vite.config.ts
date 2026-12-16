@@ -1,10 +1,21 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [
     react(),
+    {
+      name: 'compact-game-data',
+      apply: 'build',
+      enforce: 'pre',
+      async transform(code, id) {
+        if (!/\/src\/data\/[\w-]+\.ts$/.test(id)) return;
+        const { compactGameData } = await import('./scripts/compact-game-data');
+        const compiled = compactGameData(code, id);
+        if (compiled) return { code: compiled, map: null };
+      },
+    },
     {
       // The worker imports this same client module by URL. Preserve its named
       // exports and share the recovery rules, scenario tables and decompressor.
@@ -25,6 +36,7 @@ export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
   server: { port: 5173 },
   test: {
+    exclude: [...configDefaults.exclude, '**/.tmp/**'],
     environment: 'node',
     globals: true,
   },

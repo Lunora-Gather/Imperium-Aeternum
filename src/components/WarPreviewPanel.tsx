@@ -2,7 +2,7 @@
 
 import { Tag, sideRule } from './ui';
 import type { WarPreview } from '../gameplay/warPreview';
-import type { WarAssessmentTone } from '../gameplay/warAssessment';
+import type { WarAssessmentTone } from '../engine/warAssessment';
 
 function tagTone(tone: WarAssessmentTone): 'danger' | 'warn' | 'good' | 'info' | 'gold' {
   return tone === 'danger' ? 'danger' : tone === 'warn' ? 'warn' : 'good';

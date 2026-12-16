@@ -9,7 +9,7 @@ import {
 import { provincesOf, relationsWithLivingPartners } from './init';
 import { BUILDINGS } from '../data/buildings';
 import type { BuildingDef, BuildingId } from '../data/buildings';
-import { operatingRoutes, routeAccessBlocker, tradeOffers, tradeRouteById } from './tradeNetwork';
+import { permitsTrade, operatingRoutes, routeAccessBlocker, tradeOffers, tradeRouteById } from './tradeNetwork';
 import { type TradeRouteDef, LENGTH_MOD } from '../data/trade-routes';
 import { nationalCharacterMods } from '../data/national-characters';
 import { GOVERNMENTS } from '../data/governments';
@@ -152,7 +152,7 @@ export function settleEconomyPure(nation: Nation, state: GameState, provs = prov
   let tradeDeals = 0;
   let tradeDepSafety = 1.0;
   for (const r of relationsWithLivingPartners(state, nation.id, relations)) {
-    if (r.treaty !== 'trade') continue;
+    if (!permitsTrade(r.treaty)) continue;
     tradeDeals++;
     if (r.relation < 0) tradeDepSafety = Math.min(tradeDepSafety, 1 - r.tradeDep / 200);
   }

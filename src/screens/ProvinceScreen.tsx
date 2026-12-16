@@ -62,9 +62,14 @@ function buildCostText(nation: Nation, building: BuildingDef): string {
 }
 
 export default function ProvinceScreen() {
-  const { state, build, recruit, upgradeBuilding, demolishBuilding, developProvince } = useGameStore();
-  const pid = useGameStore((s) => s.state.playerNationId);
-  const player = useGameStore((s) => s.state.nations[pid]);
+  const state = useGameStore(s => s.state);
+  const build = useGameStore(s => s.build);
+  const recruit = useGameStore(s => s.recruit);
+  const upgradeBuilding = useGameStore(s => s.upgradeBuilding);
+  const demolishBuilding = useGameStore(s => s.demolishBuilding);
+  const developProvince = useGameStore(s => s.developProvince);
+  const pid = state.playerNationId;
+  const player = state.nations[pid];
   const { locale } = useI18n();
   const provs = useMemo(() => provincesOf(pid, state.provinces), [pid, state.provinces]);
   const neutralFrontier = useMemo(() => Object.values(state.provinces).filter((p) =>

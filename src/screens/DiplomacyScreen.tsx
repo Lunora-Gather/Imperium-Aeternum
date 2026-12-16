@@ -3,7 +3,7 @@ import { registerGovernanceTranslations } from '../i18n/catalogs/governance';
 import { localizeReactTree } from '../i18n/reactTree';
 registerGovernanceTranslations();
 // Diplomacy v31 — 国家风格画像 + AI 意图透明化
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { isAccordActive } from '../engine/summits';
 import { findRelationExplicit } from '../engine/diplomacy';
@@ -12,8 +12,12 @@ import type { DiplomaticRelation, Nation } from '../types/game';
 import { getAIStrategyInfo } from '../gameplay/strategyFocus';
 import { buildDiplomaticIntelBrief, buildDiplomaticIntelBoard, buildNationStyleProfile, type DiplomaticIntelBrief, type NationStyleProfile } from '../gameplay/nationIntel';
 import { governmentDisplayName } from '../data/governments';
-import { SummitPanel } from './diplomacy/SummitPanel';
+import { allianceBlocker, marriageBlocker, tradeTreatyBlocker } from '../gameplay/actions/diplomacyActions';
+import { nationalPriority, treatyGap } from '../engine/foreignPolicy';
+import { useI18n } from '../i18n';
 import { getDiplomaticMemoryBrief, type DiplomaticMemoryBrief } from '../gameplay/diplomaticMemory';
+
+const SummitPanel = lazy(() => import('./diplomacy/SummitPanel').then(module => ({ default: module.SummitPanel })));
 
 const TREATY_TONE: Record<string, 'danger' | 'warn' | 'info' | 'good'> = { war: 'danger', truce: 'warn', none: 'info', trade: 'good', alliance: 'good' };
 const TREATY_LABEL: Record<string, string> = { none: '无', trade: '贸易', alliance: '同盟', war: '战争', truce: '停战' };
@@ -24,6 +28,9 @@ type Row = {
   rel: DiplomaticRelation;
   ai: ReturnType<typeof getAIStrategyInfo>;
   style: NationStyleProfile;
+  tradeBlock: string | null;
+  allianceBlock: string | null;
+  marriageBlock: string | null;
   intel: DiplomaticIntelBrief;
   memory: DiplomaticMemoryBrief;
 };
@@ -51,7 +58,7 @@ function toneBorder(tone: Tone): string {
 }
 
 function DiplomacyGraph({ onNodeClick, nodes }: { onNodeClick: (nationId: string) => void; nodes: { n: Nation; rel: DiplomaticRelation }[] }) {
-  const { state } = useGameStore();
+  const state = useGameStore(s => s.state);
   const pid = state.playerNationId;
   const player = state.nations[pid];
   const CX = 200, CY = 200, R = 150;
@@ -62,9 +69,17 @@ function DiplomacyGraph({ onNodeClick, nodes }: { onNodeClick: (nationId: string
 }
 
 export default function DiplomacyScreen() {
-  const { state, espionage, dynasticMarriage, culturalExport, improveRelation, formTrade, formAlliance, conveneDiplomaticSummit } = useGameStore();
-  const pid = useGameStore((s) => s.state.playerNationId);
-  const player = useGameStore((s) => s.state.nations[pid]);
+  const { t } = useI18n();
+  const state = useGameStore(s => s.state);
+  const espionage = useGameStore(s => s.espionage);
+  const dynasticMarriage = useGameStore(s => s.dynasticMarriage);
+  const culturalExport = useGameStore(s => s.culturalExport);
+  const improveRelation = useGameStore(s => s.improveRelation);
+  const formTrade = useGameStore(s => s.formTrade);
+  const formAlliance = useGameStore(s => s.formAlliance);
+  const conveneDiplomaticSummit = useGameStore(s => s.conveneDiplomaticSummit);
+  const pid = state.playerNationId;
+  const player = state.nations[pid];
   const [view, setView] = useState<'list' | 'graph'>('list');
   const [intelTarget, setIntelTarget] = useState<string | null>(null);
   const [summitTarget, setSummitTarget] = useState<string | null>(null);
@@ -84,6 +99,9 @@ export default function DiplomacyScreen() {
     .map((n) => ({
       n,
       rel: findRelationExplicit(pid, n.id, state),
+      tradeBlock: tradeTreatyBlocker(state, n.id),
+      allianceBlock: allianceBlocker(state, n.id),
+      marriageBlock: marriageBlocker(state, n.id),
       ai: getAIStrategyInfo(state, n.id),
       style: buildNationStyleProfile(state, n.id),
       intel: buildDiplomaticIntelBrief(state, n.id),
@@ -108,8 +126,8 @@ export default function DiplomacyScreen() {
 
   const intelBoard = buildDiplomaticIntelBoard(state, 4);
   const threats = [...rows].filter((x) => x.intel.riskScore >= 50 || x.rel.treaty === 'war').sort((a, b) => b.intel.riskScore - a.intel.riskScore).slice(0, 3);
-  const tradeTargets = [...rows].filter((x) => x.rel.treaty === 'none' && x.rel.relation >= 0 && player.resources.influence >= 30).sort((a, b) => b.intel.opportunityScore - a.intel.opportunityScore).slice(0, 3);
-  const allianceTargets = [...rows].filter((x) => x.rel.treaty !== 'alliance' && x.rel.relation >= 50 && player.resources.influence >= 50).sort((a, b) => b.intel.opportunityScore - a.intel.opportunityScore).slice(0, 3);
+  const tradeTargets = [...rows].filter((x) => !x.tradeBlock).sort((a, b) => b.intel.opportunityScore - a.intel.opportunityScore).slice(0, 3);
+  const allianceTargets = [...rows].filter((x) => !x.allianceBlock).sort((a, b) => b.intel.opportunityScore - a.intel.opportunityScore).slice(0, 3);
   const strategicAdvice = intelBoard[0]?.intel.explanation ?? '当前外交格局较平稳，可积累影响力等待机会。';
   const pick = (id: string) => { setView('list'); setFocusNation(id); };
 
@@ -131,7 +149,8 @@ export default function DiplomacyScreen() {
       {view === 'graph' && <div className="ia-fade-in"><p className="dim" style={{ fontSize: 11, marginBottom: 8, textAlign: 'center' }}>玩家居中，邻国按关系值环形布局。金=同盟 · 绿=贸易 · 红=战争 · 灰=中立。</p><DiplomacyGraph onNodeClick={pick} nodes={graphNodes} />{graphSorted.length > 8 && <div style={{ textAlign: 'center', marginTop: 6 }}><button className="ia-btn ia-btn--ghost" onClick={() => setGraphExpanded((x) => !x)} style={{ fontSize: 11 }}>{graphExpanded ? '收起（仅显前 8）' : `展开全部（${graphSorted.length}）`}</button></div>}</div>}
     </Panel>
 
-    {view === 'list' && <Panel title="各国关系"><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 10 }}>{sortedRows.map(({ n, rel, ai, style, intel, memory }) => {
+    {view === 'list' && <Panel title="各国关系"><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: 10 }}>{sortedRows.map(({ n, rel, ai, style, intel, memory, tradeBlock, allianceBlock, marriageBlock }) => {
+      const gap = treatyGap(n, memory.score);
       const relTone = rel.relation < -30 ? 'danger' : rel.relation < 30 ? 'warn' : 'good';
       const targetText = ai?.targetName ? ` → ${ai.targetName}` : '';
       return <div key={n.id} id={`diplo-${n.id}`} className="ia-card" style={{ padding: 12, border: focusNation === n.id ? '2px solid var(--gold)' : rel.treaty === 'war' ? '1px solid var(--war)' : undefined, transition: 'border 0.3s' }}>
@@ -139,13 +158,17 @@ export default function DiplomacyScreen() {
         <div style={{ padding: 8, marginBottom: 8, background: 'var(--bg-inset)', borderRadius: 6, border: `1px solid ${toneBorder(intel.tone)}` }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}><strong style={{ fontSize: 12 }}>{intel.headline}</strong><Tag text={`风险 ${intel.riskScore} / 机会 ${intel.opportunityScore}`} tone={intel.tone} /></div><div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.5 }}>{intel.explanation}</div><div style={{ fontSize: 11, color: 'var(--text-mute)', lineHeight: 1.5, marginTop: 4 }}>应对：{intel.action}</div><div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 }}>{intel.evidence.map((e) => <Tag key={e.text} text={e.text} tone={e.tone} />)}</div></div>
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>{style.tags.map((t) => <Tag key={t.text} text={t.text} tone={t.tone} />)}</div>
         <div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.45, marginBottom: 6 }}>{style.summary}</div>
+        <div className="ia-court-priority">
+          <strong>{t('朝廷重视')}</strong> {t(nationalPriority(n))}
+          {gap > 0 && <div>{t('签约还差{{gap}}点信誉。派遣使节可增加7点。', { gap })}</div>}
+        </div>
         <div className={`ia-diplomatic-memory tone-${memory.attitude}`}><div><strong>{memory.label}</strong><span>{memory.score > 0 ? '+' : ''}{memory.score}</span></div><p>{memory.summary}</p>{memory.recent.length > 0 && <em>最近记忆：{memory.recent.slice(-2).map((incident) => `第${incident.turn + 1}年 ${incident.summary}`).join('；')}</em>}</div>
         {ai && <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}><Tag text={`意图 ${ai.label} ${ai.intensity}/6`} tone={intentTone(ai.kind)} />{ai.rivalName && <Tag text={`宿敌 ${ai.rivalName} ${Math.round(ai.rivalScore ?? 0)}`} tone={memoryLevel(ai.rivalScore)} />}{ai.partnerName && <Tag text={`亲近 ${ai.partnerName} ${Math.round(ai.partnerScore ?? 0)}`} tone="good" />}{ai.watchName && <Tag text={`关注 ${ai.watchName} ${Math.round(ai.watchScore ?? 0)}`} tone="warn" />}{ai.coreProvinceName && <Tag text={`核心 ${ai.coreProvinceName}`} tone="info" />}{ai.desiredProvinceName && <Tag text={`觊觎 ${ai.desiredProvinceName} ${Math.round(ai.territorialPressure ?? 0)}`} tone="danger" />}{ai.revengeProvinceName && <Tag text={`复仇 ${ai.revengeProvinceName}`} tone="warn" />}</div>}
         <RelBar label="关系" value={rel.relation} tone={relTone} />
         <RelBar label="信任" value={rel.trust} tone={rel.trust > 50 ? 'good' : rel.trust > 20 ? 'warn' : 'danger'} />
         <RelBar label="威胁" value={rel.threat} tone={rel.threat > 50 ? 'danger' : rel.threat > 20 ? 'warn' : 'good'} invert />
-        <div style={{ display: 'flex', gap: 4, marginTop: 10, flexWrap: 'wrap' }}><Btn label={summitTarget === n.id ? '收起会谈' : '元首会谈'} variant={summitTarget === n.id ? 'primary' : 'ghost'} onClick={() => { setSummitTarget(summitTarget === n.id ? null : n.id); setIntelTarget(null); }} /><Btn label="改善 1政20影" variant="ghost" onClick={() => improveRelation(n.id)} disabled={player.resources.adminPt < 1 || player.resources.influence < 20 || rel.treaty === 'war' || rel.treaty === 'truce'} /><Btn label="贸易 1政30影" variant="ghost" onClick={() => formTrade(n.id)} disabled={player.resources.adminPt < 1 || player.resources.influence < 30 || rel.relation < 0 || rel.treaty !== 'none'} /><Btn label="同盟 2政50影" variant="ghost" onClick={() => formAlliance(n.id)} disabled={player.resources.adminPt < 2 || player.resources.influence < 50 || rel.relation < 50 || rel.treaty === 'war' || rel.treaty === 'truce' || rel.treaty === 'alliance'} /><Btn label="联姻 2政30影80金" variant="ghost" onClick={() => dynasticMarriage(n.id)} disabled={player.resources.adminPt < 2 || player.resources.influence < 30 || player.resources.gold < 80 || rel.relation < 20 || rel.treaty === 'war' || rel.treaty === 'truce'} /><Btn label="文化输出 1政30科" variant="ghost" onClick={() => culturalExport(n.id)} disabled={player.resources.adminPt < 1 || player.tech.culture < 5 || player.resources.sciPt < 30 || rel.treaty === 'war' || rel.treaty === 'truce'} /><Btn label={intelTarget === n.id ? '✦情报' : '情报 2政40影'} variant={intelTarget === n.id ? 'primary' : 'ghost'} onClick={() => setIntelTarget(intelTarget === n.id ? null : n.id)} disabled={player.resources.adminPt < 2 || player.resources.influence < 40 || rel.treaty === 'alliance'} /></div>
-        {summitTarget === n.id && <SummitPanel state={state} target={n} onClose={() => setSummitTarget(null)} onConvene={conveneDiplomaticSummit} />}
+        <div style={{ display: 'flex', gap: 4, marginTop: 10, flexWrap: 'wrap' }}><Btn label={summitTarget === n.id ? '收起会谈' : '元首会谈'} variant={summitTarget === n.id ? 'primary' : 'ghost'} onClick={() => { setSummitTarget(summitTarget === n.id ? null : n.id); setIntelTarget(null); }} /><Btn label="改善 1政20影" variant="ghost" onClick={() => improveRelation(n.id)} disabled={player.resources.adminPt < 1 || player.resources.influence < 20 || rel.treaty === 'war' || rel.treaty === 'truce'} /><Btn label="贸易 1政30影" variant="ghost" onClick={() => formTrade(n.id)} disabled={!!tradeBlock} title={tradeBlock ?? undefined} /><Btn label="同盟 2政50影" variant="ghost" onClick={() => formAlliance(n.id)} disabled={!!allianceBlock} title={allianceBlock ?? undefined} /><Btn label="联姻 2政30影80金" variant="ghost" onClick={() => dynasticMarriage(n.id)} disabled={!!marriageBlock} title={marriageBlock ?? undefined} /><Btn label="文化输出 1政30科" variant="ghost" onClick={() => culturalExport(n.id)} disabled={player.resources.adminPt < 1 || player.tech.culture < 5 || player.resources.sciPt < 30 || rel.treaty === 'war' || rel.treaty === 'truce'} /><Btn label={intelTarget === n.id ? '✦情报' : '情报 2政40影'} variant={intelTarget === n.id ? 'primary' : 'ghost'} onClick={() => setIntelTarget(intelTarget === n.id ? null : n.id)} disabled={player.resources.adminPt < 2 || player.resources.influence < 40 || rel.treaty === 'alliance'} /></div>
+        {summitTarget === n.id && <Suspense fallback={<span role="status">{t('准备会谈…')}</span>}><SummitPanel state={state} target={n} onClose={() => setSummitTarget(null)} onConvene={conveneDiplomaticSummit} /></Suspense>}
         {intelTarget === n.id && <div className="ia-fade-in" style={{ marginTop: 8, padding: 8, background: 'var(--bg-inset)', borderRadius: 6, border: '1px solid var(--warn)' }}><div style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 700, marginBottom: 6 }}>情报行动 · 会影响双方信任</div><div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}><Btn label="科技情报" variant="ghost" onClick={() => { espionage(n.id, 'steal_tech'); setIntelTarget(null); }} /><Btn label="地方扰动" variant="ghost" onClick={() => { espionage(n.id, 'foment_rebellion'); setIntelTarget(null); }} /><Btn label="军情观察" variant="ghost" onClick={() => { espionage(n.id, 'spy_military'); setIntelTarget(null); }} /></div></div>}
       </div>;
     })}</div></Panel>}

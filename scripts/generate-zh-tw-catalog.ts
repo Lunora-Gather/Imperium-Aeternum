@@ -61,6 +61,8 @@ function collect(file: string): void {
 
 [
   join(sourceRoot, 'App.tsx'),
+  join(sourceRoot, 'engine', 'foreignPolicy.ts'),
+  join(sourceRoot, 'engine', 'summits.ts'),
   ...['components', 'data', 'screens', 'gameplay', 'store'].flatMap((folder) => sourceFiles(join(sourceRoot, folder))),
 ].forEach(collect);
 const generated = [...sourceCharacters]
